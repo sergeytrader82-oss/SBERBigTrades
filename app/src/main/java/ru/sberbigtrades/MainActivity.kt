@@ -493,7 +493,7 @@ fun Screen(context: Context) {
     text: String
 ) {
     mainHandler.post {
-        debugMessage = "Получено сообщение: ${text.take(500)}"
+        debugMessage = "Получено сообщение: ${text.take(2000)}"
     }
 
     try {
