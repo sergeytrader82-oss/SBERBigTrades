@@ -133,6 +133,9 @@ fun Screen(context: Context) {
             "Введите API-ключ и нажмите Подключить"
         )
     }
+	var debugMessage by remember {
+    mutableStateOf("Ожидание сообщений сервера...")
+}
 
     var running by remember {
         mutableStateOf(false)
@@ -200,7 +203,7 @@ fun Screen(context: Context) {
                 value = thresholdText,
                 onValueChange = {
                     thresholdText = it
-                    threshold = it.toDoubleOrNull() ?: 500000.0
+                    threshold = it.toDoubleOrNull() ?: 1.0
                 },
                 label = { Text("Порог сделки, ₽") },
                 singleLine = true,
@@ -257,6 +260,12 @@ fun Screen(context: Context) {
                 color = Color.LightGray,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
+			Text(
+    "ДИАГНОСТИКА: $debugMessage",
+    color = Color(0xFFFFD166),
+    fontSize = 11.sp,
+    modifier = Modifier.padding(bottom = 8.dp)
+)
 
             Row(
                 Modifier
@@ -480,11 +489,14 @@ fun Screen(context: Context) {
                 }
 
                 override fun onMessage(
-                    webSocket: WebSocket,
-                    text: String
-                ) {
+    webSocket: WebSocket,
+    text: String
+) {
+    mainHandler.post {
+        debugMessage = "Получено сообщение: ${text.take(500)}"
+    }
 
-                    try {
+    try {
 
                         val root = JSONObject(text)
 
