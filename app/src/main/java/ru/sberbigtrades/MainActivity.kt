@@ -1,5 +1,6 @@
 package ru.sberbigtrades
 
+import androidx.compose.ui.unit.sp
 import android.os.Bundle
 import android.content.Context
 import androidx.activity.ComponentActivity
@@ -183,29 +184,85 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
             Spacer(Modifier.height(10.dp))
             Text("Сделки выше ${String.format(Locale.US,"%.0f",threshold)} ₽", color=Color.White,fontWeight=FontWeight.Bold)
             LazyColumn(Modifier.fillMaxSize()) {
-                items(trades.filter{it.amount>=threshold}.sortedByDescending{it.time}, key={it.id}) { t ->
-                    Row(Modifier.fillMaxWidth().padding(vertical=5.dp).background(panel).padding(10.dp), horizontalArrangement=Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-    Text(
-        t.direction,
-        color = when (t.direction) {
-            "BUY" -> green
-            "SELL" -> red
-            else -> Color.LightGray
-        },
-        fontWeight = FontWeight.Bold
-    )
+                items(
+    trades.filter { it.amount >= threshold }
+        .sortedByDescending { it.time },
+    key = { it.id }
+) { t ->
+    val multiplier = if (threshold > 0) t.amount / threshold else 0.0
 
-    Text(
-    formatLocalTime(t.time),
-    color = Color.LightGray
-)
+    val tradeBackground = when {
+        multiplier >= 5 -> Color(0xFF3A2525)
+        multiplier >= 2 -> Color(0xFF302C20)
+        else -> panel
+    }
+
+    val directionColor = when (t.direction) {
+        "BUY" -> green
+        "SELL" -> red
+        else -> Color.LightGray
+    }
+
+    val amountColor = when {
+        multiplier >= 5 -> Color(0xFFFF7979)
+        multiplier >= 2 -> Color(0xFFFFD166)
+        t.direction == "BUY" -> green
+        t.direction == "SELL" -> red
+        else -> Color.White
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(tradeBackground)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            Modifier.weight(1f)
+        ) {
+            Text(
+                t.direction,
+                color = directionColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+
+            Text(
+                formatLocalTime(t.time),
+                color = Color.LightGray,
+                fontSize = 12.sp
+            )
+        }
+
+        Column(
+            horizontalAlignment = androidx.compose.ui.Alignment.End
+        ) {
+            Text(
+                String.format(Locale.US, "%.2f ₽", t.price),
+                color = Color.White,
+                fontWeight = FontWeight.Medium
+            )
+
+            Text(
+                String.format(Locale.US, "%,d шт", t.qty),
+                color = Color.LightGray
+            )
+
+            Text(
+                String.format(Locale.US, "%,.0f ₽", t.amount),
+                color = amountColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = when {
+                    multiplier >= 5 -> 18.sp
+                    multiplier >= 2 -> 16.sp
+                    else -> 14.sp
+                }
+            )
+        }
+    }
 }
-                        Column {
-                            Text(String.format(Locale.US,"%.2f ₽",t.price),color=Color.White)
-                            Text(String.format(Locale.US,"%.0f ₽  ·  %d шт",t.amount,t.qty),color=Color.White)
-                        }
-                    }
                 }
             }
         }
