@@ -1,4 +1,3 @@
-
 package ru.sberbigtrades
 
 import android.os.Bundle
