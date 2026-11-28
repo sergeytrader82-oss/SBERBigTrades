@@ -60,7 +60,8 @@ data class Trade(
     val direction: String,
     val price: Double,
     val qty: Long,
-    val amount: Double
+    val amount: Double,
+    val source: String
 ) {
     val signedAmount: Double
         get() = when (direction) {
@@ -152,6 +153,10 @@ fun Screen(context: Context) {
 
     var deltaRub by remember {
         mutableDoubleStateOf(0.0)
+    }
+
+    var tradeFilter by remember {
+        mutableStateOf("Все сделки")
     }
 
     val dark = Color(0xFF10151C)
@@ -343,6 +348,17 @@ LazyColumn(
                 fontWeight = FontWeight.Bold
             )
 
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { tradeFilter = "Все сделки" },
+                    enabled = tradeFilter != "Все сделки"
+                ) { Text("Все сделки") }
+                OutlinedButton(
+                    onClick = { tradeFilter = "Только биржевые" },
+                    enabled = tradeFilter != "Только биржевые"
+                ) { Text("Только биржевые") }
+            }
+
             LazyColumn(
                 Modifier.fillMaxSize()
             ) {
@@ -350,6 +366,7 @@ LazyColumn(
                 items(
                     items = trades
                         .filter { it.amount >= threshold }
+                        .filter { tradeFilter == "Все сделки" || it.source == "TRADE_SOURCE_EXCHANGE" }
                         .sortedByDescending { it.time },
                     key = { it.id }
                 ) { t ->
@@ -405,6 +422,12 @@ LazyColumn(
                                 formatLocalTime(t.time),
                                 color = Color.LightGray,
                                 fontSize = 12.sp
+                            )
+
+                            Text(
+                                t.source.removePrefix("TRADE_SOURCE_"),
+                                color = if (t.source == "TRADE_SOURCE_EXCHANGE") green else Color(0xFFFFD166),
+                                fontSize = 10.sp
                             )
                         }
 
@@ -558,6 +581,9 @@ LazyColumn(
                             val timestamp =
                                 tradeObject.optString("time", "")
 
+                            val source =
+                                tradeObject.optString("tradeSource", "TRADE_SOURCE_UNKNOWN")
+
                             val id =
                                 "$timestamp-${priceObject}-${quantityLots}-$direction"
 
@@ -581,7 +607,8 @@ LazyColumn(
                                     direction = direction,
                                     price = price,
                                     qty = quantityShares,
-                                    amount = amount
+                                    amount = amount,
+                                    source = source
                                 )
 
                                 mainHandler.post {
@@ -590,8 +617,8 @@ LazyColumn(
                                         listOf(trade) + trades
                                     ).take(500)
 
-                                    if (direction == "BUY" ||
-                                        direction == "SELL"
+                                    if (source == "TRADE_SOURCE_EXCHANGE" &&
+                                        (direction == "BUY" || direction == "SELL")
                                     ) {
                                         deltaRub += trade.signedAmount
                                         cvd += trade.signedQty
