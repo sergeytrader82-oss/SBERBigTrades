@@ -140,6 +140,8 @@ fun Screen(context: Context) {
     mutableStateOf("Ожидание сообщений сервера...")
 }
 
+    var messageLog by remember { mutableStateOf(listOf<String>()) }
+
     var running by remember {
         mutableStateOf(false)
     }
