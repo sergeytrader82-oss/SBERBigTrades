@@ -34,8 +34,28 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class Trade(val id: String, val time: String, val direction: String, val price: Double, val qty: Long, val amount: Double) {
-    val signedAmount: Double get() = if(direction == "BUY") amount else -amount
+
+data class Trade(
+    val id: String,
+    val time: String,
+    val direction: String,
+    val price: Double,
+    val qty: Long,
+    val amount: Double
+) {
+    val signedAmount: Double
+        get() = when (direction) {
+            "BUY" -> amount
+            "SELL" -> -amount
+            else -> 0.0
+        }
+
+    val signedQty: Long
+        get() = when (direction) {
+            "BUY" -> qty
+            "SELL" -> -qty
+            else -> 0L
+        }
 }
 
 private val http = OkHttpClient()
@@ -123,7 +143,7 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
     var trades by remember { mutableStateOf(listOf<Trade>()) }
     var status by remember { mutableStateOf("Введите API-ключ и нажмите Подключить") }
     var running by remember { mutableStateOf(false) }
-    var cvd by remember { mutableDoubleStateOf(0.0) }
+    var cvd by remember { mutableLongStateOf(0L) }
     val dark = Color(0xFF10151C)
     val panel = Color(0xFF1B2430)
     val green = Color(0xFF35D07F)
@@ -148,7 +168,7 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
             Text(status, color=Color.LightGray, modifier=Modifier.padding(vertical=8.dp))
             Row(Modifier.fillMaxWidth().background(panel).padding(12.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                 Column { Text("Delta (сессия)",color=Color.LightGray); Text(String.format(Locale.US,"%+.0f ₽",trades.sumOf{it.signedAmount}),color=if(trades.sumOf{it.signedAmount}>=0)green else red,fontWeight=FontWeight.Bold) }
-                Column { Text("CVD (накоплено)",color=Color.LightGray); Text(String.format(Locale.US,"%+.0f ₽",cvd),color=if(cvd>=0)green else red,fontWeight=FontWeight.Bold) }
+                Column { Text("CVD (накоплено)",color=Color.LightGray); Text(String.format(Locale.US,"%+d шт",cvd),color=if(cvd>=0)green else red,fontWeight=FontWeight.Bold) }
             }
             Spacer(Modifier.height(10.dp))
             Text("Сделки выше ${String.format(Locale.US,"%.0f",threshold)} ₽", color=Color.White,fontWeight=FontWeight.Bold)
@@ -156,9 +176,21 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
                 items(trades.filter{it.amount>=threshold}.sortedByDescending{it.time}, key={it.id}) { t ->
                     Row(Modifier.fillMaxWidth().padding(vertical=5.dp).background(panel).padding(10.dp), horizontalArrangement=Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text(t.direction, color=if(t.direction=="BUY")green else red,fontWeight=FontWeight.Bold)
-                            Text(t.time.replace("T"," ").take(19),color=Color.LightGray)
-                        }
+    Text(
+        t.direction,
+        color = when (t.direction) {
+            "BUY" -> green
+            "SELL" -> red
+            else -> Color.LightGray
+        },
+        fontWeight = FontWeight.Bold
+    )
+
+    Text(
+        t.time.replace("T", " ").take(19),
+        color = Color.LightGray
+    )
+}
                         Column {
                             Text(String.format(Locale.US,"%.2f ₽",t.price),color=Color.White)
                             Text(String.format(Locale.US,"%.0f ₽  ·  %d шт",t.amount,t.qty),color=Color.White)
@@ -170,12 +202,14 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
     }
     LaunchedEffect(running, token, instrument, threshold) {
         if (running) {
-            val seen = mutableSetOf<String>(); cvd=0.0
-            while(running) {
+            val seen = mutableSetOf<String>()
+cvd = 0L
+
+while (running) {
                 try {
                     val fetched=fetchTrades(token,instrument)
                     val fresh=fetched.filter{seen.add(it.id)}
-                    cvd += fresh.sumOf{it.signedAmount}
+                    cvd += fresh.sumOf { it.signedQty }
                     trades=(fresh+trades).distinctBy{it.id}.take(500)
                     status="Подключено · ${Instant.now().toString().take(19)} UTC · проверка каждые 5 сек"
                 } catch(e: Exception) { status="Ошибка: ${e.message ?: "не удалось получить данные"}" }
