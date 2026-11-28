@@ -268,7 +268,7 @@ fun Screen(context: Context) {
 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedButton(onClick = {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Журнал WebSocket SBER", messageLog.joinToString("\\n\\n---\\n\\n")))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Журнал WebSocket SBER", messageLog.joinToString("\n\n---\n\n")))
         Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
     }) { Text("Копировать журнал") }
 
