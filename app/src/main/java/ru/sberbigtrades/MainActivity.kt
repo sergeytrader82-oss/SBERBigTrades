@@ -170,10 +170,27 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
             OutlinedTextField(thresholdText, {thresholdText=it; threshold=it.toDoubleOrNull()?:500000.0}, label={Text("Порог сделки, ₽")}, singleLine=true, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number), modifier=Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(onClick={
-                    prefs.edit().putString("token",token).putString("instrument",instrument).putString("threshold",thresholdText).apply()
-                    running=true; status="Подключение…"
-                }, enabled=!running) { Text("Подключить") }
+                Button(
+    onClick = {
+        if (token.isBlank()) {
+            status = "Введите API-ключ T-Invest"
+        } else if (instrument.isBlank()) {
+            status = "Введите FIGI инструмента"
+        } else {
+            prefs.edit()
+                .putString("token", token)
+                .putString("instrument", instrument)
+                .putString("threshold", thresholdText)
+                .apply()
+
+            running = true
+            status = "Подключение…"
+        }
+    },
+    enabled = !running
+) {
+    Text("Подключить")
+}
                 OutlinedButton(onClick={running=false}) { Text("Остановить") }
             }
             Text(status, color=Color.LightGray, modifier=Modifier.padding(vertical=8.dp))
@@ -184,86 +201,85 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
             Spacer(Modifier.height(10.dp))
             Text("Сделки выше ${String.format(Locale.US,"%.0f",threshold)} ₽", color=Color.White,fontWeight=FontWeight.Bold)
             LazyColumn(Modifier.fillMaxSize()) {
-                items(
-    trades.filter { it.amount >= threshold }
-        .sortedByDescending { it.time },
-    key = { it.id }
-) { t ->
-    val multiplier = if (threshold > 0) t.amount / threshold else 0.0
+    items(
+        items = trades.filter { it.amount >= threshold }
+            .sortedByDescending { it.time },
+        key = { it.id }
+    ) { t ->
 
-    val tradeBackground = when {
-        multiplier >= 5 -> Color(0xFF3A2525)
-        multiplier >= 2 -> Color(0xFF302C20)
-        else -> panel
-    }
+        val multiplier = if (threshold > 0) t.amount / threshold else 0.0
 
-    val directionColor = when (t.direction) {
-        "BUY" -> green
-        "SELL" -> red
-        else -> Color.LightGray
-    }
-
-    val amountColor = when {
-        multiplier >= 5 -> Color(0xFFFF7979)
-        multiplier >= 2 -> Color(0xFFFFD166)
-        t.direction == "BUY" -> green
-        t.direction == "SELL" -> red
-        else -> Color.White
-    }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .background(tradeBackground)
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(
-            Modifier.weight(1f)
-        ) {
-            Text(
-                t.direction,
-                color = directionColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-
-            Text(
-                formatLocalTime(t.time),
-                color = Color.LightGray,
-                fontSize = 12.sp
-            )
+        val tradeBackground = when {
+            multiplier >= 5 -> Color(0xFF3A2525)
+            multiplier >= 2 -> Color(0xFF302C20)
+            else -> panel
         }
 
-        Column(
-            horizontalAlignment = androidx.compose.ui.Alignment.End
+        val directionColor = when (t.direction) {
+            "BUY" -> green
+            "SELL" -> red
+            else -> Color.LightGray
+        }
+
+        val amountColor = when {
+            multiplier >= 5 -> Color(0xFFFF7979)
+            multiplier >= 2 -> Color(0xFFFFD166)
+            t.direction == "BUY" -> green
+            t.direction == "SELL" -> red
+            else -> Color.White
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .background(tradeBackground)
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                String.format(Locale.US, "%.2f ₽", t.price),
-                color = Color.White,
-                fontWeight = FontWeight.Medium
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    t.direction,
+                    color = directionColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
 
-            Text(
-                String.format(Locale.US, "%,d шт", t.qty),
-                color = Color.LightGray
-            )
+                Text(
+                    formatLocalTime(t.time),
+                    color = Color.LightGray,
+                    fontSize = 12.sp
+                )
+            }
 
-            Text(
-                String.format(Locale.US, "%,.0f ₽", t.amount),
-                color = amountColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = when {
-                    multiplier >= 5 -> 18.sp
-                    multiplier >= 2 -> 16.sp
-                    else -> 14.sp
-                }
-            )
+            Column(
+                horizontalAlignment = androidx.compose.ui.Alignment.End
+            ) {
+                Text(
+                    String.format(Locale.US, "%.2f ₽", t.price),
+                    color = Color.White,
+                    fontWeight = FontWeight.Medium
+                )
+
+                Text(
+                    String.format(Locale.US, "%,d шт", t.qty),
+                    color = Color.LightGray
+                )
+
+                Text(
+                    String.format(Locale.US, "%,.0f ₽", t.amount),
+                    color = amountColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = when {
+                        multiplier >= 5 -> 18.sp
+                        multiplier >= 2 -> 16.sp
+                        else -> 14.sp
+                    }
+                )
+            }
         }
     }
 }
-                }
             }
         }
     }
