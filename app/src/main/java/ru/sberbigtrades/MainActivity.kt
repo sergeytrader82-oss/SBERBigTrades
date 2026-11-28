@@ -26,6 +26,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -60,7 +62,15 @@ data class Trade(
 
 private val http = OkHttpClient()
 private val jsonType = "application/json".toMediaType()
-
+fun formatLocalTime(time: String): String {
+    return try {
+        Instant.parse(time)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+    } catch (e: Exception) {
+        time.replace("T", " ").take(19)
+    }
+}
 
 suspend fun fetchTrades(token: String, figi: String): List<Trade> =
     withContext(Dispatchers.IO) {
@@ -187,9 +197,9 @@ suspend fun fetchTrades(token: String, figi: String): List<Trade> =
     )
 
     Text(
-        t.time.replace("T", " ").take(19),
-        color = Color.LightGray
-    )
+    formatLocalTime(t.time),
+    color = Color.LightGray
+)
 }
                         Column {
                             Text(String.format(Locale.US,"%.2f ₽",t.price),color=Color.White)
