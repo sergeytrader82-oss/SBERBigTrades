@@ -263,22 +263,29 @@ fun Screen(context: Context) {
                 color = Color.LightGray,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
-			Text(
-    "ДИАГНОСТИКА: ${debugMessage.take(500)}${if (debugMessage.length > 500) "… (текст сокращён)" else ""}",
-    color = Color(0xFFFFD166),
-    fontSize = 11.sp,
-    modifier = Modifier.padding(bottom = 4.dp)
-)
+			Text("ЖУРНАЛ WebSocket (${messageLog.size})", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold)
 
-OutlinedButton(
-    onClick = {
+Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    OutlinedButton(onClick = {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Диагностика SBER Big Trades", debugMessage))
-        Toast.makeText(context, "Диагностика скопирована", Toast.LENGTH_SHORT).show()
-    },
-    modifier = Modifier.padding(bottom = 8.dp)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Журнал WebSocket SBER", messageLog.joinToString("\\n\\n---\\n\\n")))
+        Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
+    }) { Text("Копировать журнал") }
+
+    OutlinedButton(onClick = {
+        messageLog = emptyList()
+        debugMessage = "Журнал очищен"
+    }) { Text("Очистить") }
+}
+
+LazyColumn(
+    modifier = Modifier.fillMaxWidth().height(150.dp).background(panel).padding(8.dp)
 ) {
-    Text("Копировать диагностику")
+    items(messageLog.reversed()) { entry ->
+        Text(entry.take(600) + if (entry.length > 600) "… (показ сокращён)" else "",
+            color = Color(0xFFFFD166), fontSize = 10.sp)
+        Divider(color = Color.DarkGray, modifier = Modifier.padding(vertical = 4.dp))
+    }
 }
 
             Row(
@@ -508,6 +515,7 @@ OutlinedButton(
 ) {
     mainHandler.post {
         debugMessage = "Получено сообщение: $text"
+        messageLog = (messageLog + text).takeLast(50)
     }
 
     try {
