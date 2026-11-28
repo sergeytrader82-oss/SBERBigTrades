@@ -2,6 +2,9 @@ package ru.sberbigtrades
 
 import android.os.Bundle
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -261,11 +264,22 @@ fun Screen(context: Context) {
                 modifier = Modifier.padding(vertical = 8.dp)
             )
 			Text(
-    "ДИАГНОСТИКА: $debugMessage",
+    "ДИАГНОСТИКА: ${debugMessage.take(500)}${if (debugMessage.length > 500) "… (текст сокращён)" else ""}",
     color = Color(0xFFFFD166),
     fontSize = 11.sp,
-    modifier = Modifier.padding(bottom = 8.dp)
+    modifier = Modifier.padding(bottom = 4.dp)
 )
+
+OutlinedButton(
+    onClick = {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Диагностика SBER Big Trades", debugMessage))
+        Toast.makeText(context, "Диагностика скопирована", Toast.LENGTH_SHORT).show()
+    },
+    modifier = Modifier.padding(bottom = 8.dp)
+) {
+    Text("Копировать диагностику")
+}
 
             Row(
                 Modifier
@@ -493,7 +507,7 @@ fun Screen(context: Context) {
     text: String
 ) {
     mainHandler.post {
-        debugMessage = "Получено сообщение: ${text.take(2000)}"
+        debugMessage = "Получено сообщение: $text"
     }
 
     try {
