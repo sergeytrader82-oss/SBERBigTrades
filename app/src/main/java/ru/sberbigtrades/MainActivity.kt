@@ -26,7 +26,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.time.Instant
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -42,32 +41,78 @@ data class Trade(val id: String, val time: String, val direction: String, val pr
 private val http = OkHttpClient()
 private val jsonType = "application/json".toMediaType()
 
-suspend fun fetchTrades(token: String, figi: String): List<Trade> = withContext(Dispatchers.IO) {
-    val now = Instant.now()
-    val from = now.minusSeconds(65).toString()
-    val to = now.toString()
-    val payload = JSONObject().put("instrumentId", figi).put("from", from).put("to", to).toString()
-    val request = Request.Builder().url("https://invest-public-api.tbank.ru/rest/tinkoff.public.invest.api.v1.MarketDataService/GetLastTrades")
-        .addHeader("Authorization", "Bearer $token").addHeader("Content-Type", "application/json")
-        .post(payload.toRequestBody(jsonType)).build()
-    http.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) throw Exception("API: HTTP ${response.code} — проверь ключ и instrumentId")
-        val root = JSONObject(response.body?.string() ?: "{}")
-        val arr = root.optJSONArray("trades") ?: JSONArray()
-        val list = mutableListOf<Trade>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val p = o.optJSONObject("price") ?: JSONObject()
-            val price = p.optDouble("units", 0.0) + p.optDouble("nano", 0.0) / 1e9
-            val qty = o.optLong("quantity", 0)
-            val direction = when(o.optString("direction")) { "BUY", "TRADE_DIRECTION_BUY" -> "BUY"; "SELL", "TRADE_DIRECTION_SELL" -> "SELL"; else -> "?" }
-            val timestamp = o.optString("time", "")
-            val id = "$timestamp-${o.optString("price")}-${qty}-${direction}"
-            list.add(Trade(id, timestamp, direction, price, qty, price*qty))
+
+suspend fun fetchTrades(token: String, figi: String): List<Trade> =
+    withContext(Dispatchers.IO) {
+
+        val now = Instant.now()
+        val from = now.minusSeconds(65).toString()
+        val to = now.toString()
+
+        val payload = JSONObject()
+            .put("instrumentId", figi.trim())
+            .put("from", from)
+            .put("to", to)
+            .toString()
+
+        val request = Request.Builder()
+            .url("https://invest-public-api.tbank.ru/rest/tinkoff.public.invest.api.contract.v1.MarketDataService/GetLastTrades")
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toRequestBody(jsonType))
+            .build()
+
+        http.newCall(request).execute().use { response ->
+
+            val responseText = response.body?.string().orEmpty()
+
+            if (!response.isSuccessful) {
+                throw Exception(
+                    "API HTTP ${response.code}: ${responseText.take(1000)}"
+                )
+            }
+
+            val root = JSONObject(
+                responseText.ifBlank { "{}" }
+            )
+
+            val arr = root.optJSONArray("trades") ?: JSONArray()
+            val list = mutableListOf<Trade>()
+
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val p = o.optJSONObject("price") ?: JSONObject()
+
+                val price = p.optDouble("units", 0.0) +
+                    p.optDouble("nano", 0.0) / 1e9
+
+                val qty = o.optLong("quantity", 0)
+
+                val direction = when (o.optString("direction")) {
+                    "BUY", "TRADE_DIRECTION_BUY" -> "BUY"
+                    "SELL", "TRADE_DIRECTION_SELL" -> "SELL"
+                    else -> "?"
+                }
+
+                val timestamp = o.optString("time", "")
+                val id = "$timestamp-${o.optString("price")}-$qty-$direction"
+
+                list.add(
+                    Trade(
+                        id,
+                        timestamp,
+                        direction,
+                        price,
+                        qty,
+                        price * qty
+                    )
+                )
+            }
+
+            list
         }
-        list
     }
-}
+
 
 @Composable fun Screen(context: Context) {
     val prefs = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
