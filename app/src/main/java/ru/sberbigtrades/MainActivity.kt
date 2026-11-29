@@ -589,12 +589,6 @@ fun Screen(context: Context) {
                         modifier = Modifier.align(Alignment.CenterEnd),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { showBigTrades = true }) {
-                            BigTradesIcon()
-                        }
-                        IconButton(onClick = { showJournal = true }) {
-                            JournalIcon()
-                        }
                         IconButton(
                             onClick = {
                                 context.startService(
@@ -897,7 +891,7 @@ fun Screen(context: Context) {
 
             LazyColumn(
                 state = tradesListState,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f)
             ) {
                 items(
                     items = visibleTrades,
@@ -1004,6 +998,45 @@ fun Screen(context: Context) {
                             )
                         }
                     }
+                }
+            
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(panel)
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showBigTrades = true }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BigTradesIcon()
+                    Text(
+                        "КРУПНЫЕ СДЕЛКИ LIVE",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showJournal = true }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    JournalIcon()
+                    Text(
+                        "ЖУРНАЛ WebSocket",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
                 }
