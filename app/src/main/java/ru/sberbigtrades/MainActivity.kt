@@ -1000,6 +1000,9 @@ fun Screen(context: Context) {
                     }
                 }
             
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
