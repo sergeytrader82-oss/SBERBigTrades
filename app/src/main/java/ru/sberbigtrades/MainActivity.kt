@@ -595,6 +595,12 @@ fun Screen(context: Context) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(58.dp)
+                    )
+                    // Отдельный прозрачный слой перехватывает касание над всем полем.
+                    // Сам OutlinedTextField больше не отвечает за открытие меню.
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
                             .clickable { instrumentMenuExpanded = true }
                     )
                     DropdownMenu(
