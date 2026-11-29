@@ -7,20 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color as AndroidColor
-import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.provider.Settings
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,8 +23,6 @@ class MarketDataService : Service() {
         const val ACTION_START = "ru.sberbigtrades.action.START"
         const val ACTION_RESTART = "ru.sberbigtrades.action.RESTART"
         const val ACTION_STOP = "ru.sberbigtrades.action.STOP"
-        const val ACTION_SHOW_OVERLAY = "ru.sberbigtrades.action.SHOW_OVERLAY"
-        const val ACTION_HIDE_OVERLAY = "ru.sberbigtrades.action.HIDE_OVERLAY"
         const val ACTION_RESET_ANALYSIS = "ru.sberbigtrades.action.RESET_ANALYSIS"
         const val ACTION_UPDATE = "ru.sberbigtrades.action.UPDATE"
         const val EXTRA_STATUS = "status"
@@ -59,35 +45,21 @@ class MarketDataService : Service() {
     }
 
     private var socket: WebSocket? = null
-    private var windowManager: WindowManager? = null
-    private var overlay: View? = null
-    private var overlayParams: WindowManager.LayoutParams? = null
     private var delta = 0.0
     private var cvd = 0L
-    private var latestDirection = "—"
-    private var latestPrice = 0.0
-    private var latestAmount = 0.0
-    private var latestSource = "—"
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopStream()
-                removeOverlay()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
-            }
-            ACTION_SHOW_OVERLAY -> {
-                startForeground(NOTIFICATION_ID, buildNotification("Запуск плавающего окна"))
-                if (socket == null) connect()
-                showOverlay()
             }
             ACTION_RESTART -> {
                 stopStream()
@@ -96,11 +68,9 @@ class MarketDataService : Service() {
                 startForeground(NOTIFICATION_ID, buildNotification("Переключение инструмента…"))
                 connect()
             }
-            ACTION_HIDE_OVERLAY -> removeOverlay()
             ACTION_RESET_ANALYSIS -> {
                 delta = 0.0
                 cvd = 0L
-                updateOverlay()
                 publishStatus("Расчёты Delta / CVD сброшены")
             }
             ACTION_START, null -> {
@@ -191,15 +161,6 @@ class MarketDataService : Service() {
             delta += if (direction == "BUY") amount else -amount
             cvd += if (direction == "BUY") qty else -qty
         }
-        // В плавающем окне сохраняем именно последнюю крупную сделку,
-        // порог берём из тех же настроек, что и в основном экране.
-        if (amount >= threshold) {
-            latestDirection = direction
-            latestPrice = price
-            latestAmount = amount
-            latestSource = source
-        }
-        updateOverlay()
         val data = Intent(ACTION_UPDATE).setPackage(packageName)
             .putExtra(EXTRA_TRADE, JSONObject()
                 .put("id", "$time-$price-$lots-$direction")
@@ -247,118 +208,6 @@ class MarketDataService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
     }
 
-    private fun showOverlay() {
-        if (!Settings.canDrawOverlays(this)) {
-            publishStatus("Разрешите отображение поверх других приложений")
-            return
-        }
-        if (overlay != null) return
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 14, 18, 14)
-            setBackgroundColor(AndroidColor.rgb(24, 34, 45))
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = TextView(this).apply {
-            text = "SBER BigTrades · LIVE"
-            setTextColor(AndroidColor.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val expand = Button(this).apply {
-            text = "↗"
-            setOnClickListener {
-                startActivity(Intent(this@MarketDataService, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            }
-        }
-        val close = Button(this).apply {
-            text = "×"
-            setOnClickListener { removeOverlay() }
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(expand)
-        header.addView(close)
-        val metrics = TextView(this).apply {
-            tag = "metrics"
-            setTextColor(AndroidColor.WHITE)
-            textSize = 15f
-            setPadding(0, 10, 0, 8)
-        }
-        val last = TextView(this).apply {
-            tag = "last"
-            setTextColor(AndroidColor.rgb(53, 208, 127))
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(header)
-        root.addView(metrics)
-        root.addView(last)
-        val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtMost(360),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 20
-            y = 160
-        }
-        header.setOnTouchListener(object : View.OnTouchListener {
-            private var startX = 0
-            private var startY = 0
-            private var touchX = 0f
-            private var touchY = 0f
-            override fun onTouch(v: View, event: MotionEvent): Boolean {
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        startX = params.x; startY = params.y
-                        touchX = event.rawX; touchY = event.rawY
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = startX + (event.rawX - touchX).toInt()
-                        params.y = startY + (event.rawY - touchY).toInt()
-                        windowManager?.updateViewLayout(root, params)
-                        return true
-                    }
-                }
-                return false
-            }
-        })
-        overlay = root
-        overlayParams = params
-        try {
-            windowManager?.addView(root, params)
-            updateOverlay()
-        } catch (e: Exception) {
-            overlay = null
-            overlayParams = null
-            publishStatus("Не удалось открыть плавающее окно: ${e.message}")
-        }
-    }
-
-    private fun updateOverlay() {
-        val root = overlay as? LinearLayout ?: return
-        val metrics = root.findViewWithTag<TextView>("metrics") ?: return
-        val last = root.findViewWithTag<TextView>("last") ?: return
-        metrics.text = "Delta  ${String.format("%+,.0f", delta)} ₽     CVD  ${String.format("%+,d", cvd)} акций"
-        last.text = "Последняя: $latestDirection · ${String.format("%,.0f", latestAmount)} ₽\nЦена ${String.format("%.2f", latestPrice)} ₽ · ${latestSource.removePrefix("TRADE_SOURCE_")}"
-        last.setTextColor(if (latestDirection == "BUY") AndroidColor.rgb(53, 208, 127) else AndroidColor.rgb(255, 100, 124))
-    }
-
-    private fun removeOverlay() {
-        overlay?.let { view ->
-            try { windowManager?.removeView(view) } catch (_: Exception) {}
-        }
-        overlay = null
-        overlayParams = null
-    }
-
     private fun stopStream() {
         socket?.close(1000, "Остановлено пользователем")
         socket = null
@@ -366,7 +215,6 @@ class MarketDataService : Service() {
 
     override fun onDestroy() {
         stopStream()
-        removeOverlay()
         super.onDestroy()
     }
 
