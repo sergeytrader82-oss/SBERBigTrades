@@ -211,7 +211,10 @@ fun Screen(context: Context) {
     }
 
     var analysisSource by remember {
-        mutableStateOf("TRADE_SOURCE_EXCHANGE")
+        mutableStateOf(
+            prefs.getString("analysisSource", "TRADE_SOURCE_EXCHANGE")
+                ?: "TRADE_SOURCE_EXCHANGE"
+        )
     }
 
     val dark = Color(0xFF10151C)
