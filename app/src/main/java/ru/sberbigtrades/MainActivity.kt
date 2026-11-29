@@ -1,6 +1,13 @@
 package ru.sberbigtrades
 
 import android.os.Bundle
+import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -212,6 +219,50 @@ fun Screen(context: Context) {
     val green = Color(0xFF35D07F)
     val red = Color(0xFFFF647C)
 
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent == null) return
+                intent.getStringExtra(MarketDataService.EXTRA_STATUS)?.let { status = it }
+                if (intent.getBooleanExtra(MarketDataService.EXTRA_AUTHENTICATED, false)) {
+                    authenticated = true
+                    running = true
+                }
+                if (intent.hasExtra(MarketDataService.EXTRA_DELTA)) {
+                    deltaRub = intent.getDoubleExtra(MarketDataService.EXTRA_DELTA, deltaRub)
+                    cvd = intent.getLongExtra(MarketDataService.EXTRA_CVD, cvd)
+                }
+                intent.getStringExtra(MarketDataService.EXTRA_TRADE)?.let { raw ->
+                    try {
+                        val obj = JSONObject(raw)
+                        val trade = Trade(
+                            id = obj.optString("id"),
+                            time = obj.optString("time"),
+                            direction = obj.optString("direction"),
+                            price = obj.optDouble("price"),
+                            qty = obj.optLong("qty"),
+                            amount = obj.optDouble("amount"),
+                            source = obj.optString("source")
+                        )
+                        trades = (listOf(trade) + trades).take(50)
+                        if (trade.source == analysisSource) {
+                            if (trade.direction == "BUY") buyTurnover += trade.amount
+                            if (trade.direction == "SELL") sellTurnover += trade.amount
+                        }
+                    } catch (_: Exception) { }
+                }
+            }
+        }
+        val filter = IntentFilter(MarketDataService.ACTION_UPDATE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFF38BDF8),
@@ -275,6 +326,8 @@ fun Screen(context: Context) {
                                 sellTurnover = 0.0
                                 running = true
                                 status = "Подключение к T-Invest..."
+                                val serviceIntent = Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_START)
+                                ContextCompat.startForegroundService(context, serviceIntent)
                             }
                         },
                         enabled = !running,
@@ -298,6 +351,7 @@ fun Screen(context: Context) {
                     )
                     TextButton(onClick = {
                         running = false
+                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
                         (context as? ComponentActivity)?.finishAffinity()
                     }) {
                         Text("ВЫХОД", color = red, fontWeight = FontWeight.Bold)
@@ -360,6 +414,8 @@ fun Screen(context: Context) {
 
                             running = true
                             status = "Подключение WebSocket..."
+                            val serviceIntent = Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_START)
+                            ContextCompat.startForegroundService(context, serviceIntent)
                         }
                     },
                     enabled = !running
@@ -370,11 +426,29 @@ fun Screen(context: Context) {
                 OutlinedButton(
                     onClick = {
                         running = false
+                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
                         status = "Остановка соединения..."
                     }
                 ) {
                     Text("Остановить")
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                        val permissionIntent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + context.packageName)
+                        )
+                        context.startActivity(permissionIntent)
+                    } else {
+                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_SHOW_OVERLAY))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("ОТКРЫТЬ ПЛАВАЮЩЕЕ ОКНО")
             }
 
             Text(
@@ -471,6 +545,7 @@ LazyColumn(
                 OutlinedButton(
                     onClick = {
                         analysisSource = "TRADE_SOURCE_EXCHANGE"
+                        prefs.edit().putString("analysisSource", analysisSource).apply()
                         deltaRub = 0.0
                         cvd = 0L
                         buyTurnover = 0.0
@@ -481,6 +556,7 @@ LazyColumn(
                 OutlinedButton(
                     onClick = {
                         analysisSource = "TRADE_SOURCE_DEALER"
+                        prefs.edit().putString("analysisSource", analysisSource).apply()
                         deltaRub = 0.0
                         cvd = 0L
                         buyTurnover = 0.0
@@ -630,243 +706,4 @@ LazyColumn(
         }
     }
 
-    DisposableEffect(running, token, instrument) {
-
-        var socket: WebSocket? = null
-
-        if (running && token.isNotBlank() && instrument.isNotBlank()) {
-
-            val seen = LinkedHashSet<String>()
-
-            val request = Request.Builder()
-                .url(WS_URL)
-                .addHeader("Authorization", "Bearer $token")
-                .addHeader("Web-Socket-Protocol", "json")
-                .build()
-
-            val listener = object : WebSocketListener() {
-
-                override fun onOpen(
-                    webSocket: WebSocket,
-                    response: Response
-                ) {
-
-                    val subscribeRequest = JSONObject()
-                        .put(
-                            "subscribeTradesRequest",
-                            JSONObject()
-                                .put(
-                                    "subscriptionAction",
-                                    "SUBSCRIPTION_ACTION_SUBSCRIBE"
-                                )
-                                .put(
-                                    "instruments",
-                                    org.json.JSONArray()
-                                        .put(
-                                            JSONObject()
-                                                .put(
-                                                    "instrumentId",
-                                                    instrument.trim()
-                                                )
-                                        )
-                                )
-                                .put(
-                                    "tradeSource",
-                                    "TRADE_SOURCE_ALL"
-                                )
-                                .put("withOpenInterest", false)
-                        )
-                        .put(
-                            "pingSettings",
-                            JSONObject().put("pingDelayMs", 30000)
-                        )
-
-                    webSocket.send(subscribeRequest.toString())
-
-                    mainHandler.post {
-                        status = "Соединение установлено · подписка отправлена"
-                    }
-                }
-
-                override fun onMessage(
-    webSocket: WebSocket,
-    text: String
-) {
-    mainHandler.post {
-        debugMessage = "Получено сообщение: $text"
-        messageLog = (messageLog + text).takeLast(50)
-    }
-
-    try {
-
-                        val root = JSONObject(text)
-
-                        val tradeObject =
-                            root.optJSONObject("trade")
-                                ?: root.optJSONObject("result")
-                                    ?.optJSONObject("trade")
-
-                        if (tradeObject != null) {
-
-                            val priceObject =
-                                tradeObject.optJSONObject("price")
-                                    ?: JSONObject()
-
-                            val price = priceFromJson(priceObject)
-
-                            val quantityLots =
-                                tradeObject.optLong("quantity", 0L)
-
-                            val quantityShares =
-                                quantityLots * SBER_LOT_SIZE
-
-                            val direction = when (
-                                tradeObject.optString("direction")
-                            ) {
-                                "BUY",
-                                "TRADE_DIRECTION_BUY" -> "BUY"
-
-                                "SELL",
-                                "TRADE_DIRECTION_SELL" -> "SELL"
-
-                                else -> "?"
-                            }
-
-                            val timestamp =
-                                tradeObject.optString("time", "")
-
-                            val source =
-                                tradeObject.optString("tradeSource", "TRADE_SOURCE_UNKNOWN")
-
-                            val id =
-                                "$timestamp-${priceObject}-${quantityLots}-$direction"
-
-                            if (
-                                price > 0 &&
-                                quantityLots > 0 &&
-                                seen.add(id)
-                            ) {
-
-                                if (seen.size > 10000) {
-                                    val oldest = seen.first()
-                                    seen.remove(oldest)
-                                }
-
-                                val amount =
-                                    price * quantityShares
-
-                                val trade = Trade(
-                                    id = id,
-                                    time = timestamp,
-                                    direction = direction,
-                                    price = price,
-                                    qty = quantityShares,
-                                    amount = amount,
-                                    source = source
-                                )
-
-                                mainHandler.post {
-
-                                    trades = (
-                                        listOf(trade) + trades
-                                    ).take(50)
-
-                                    if (source == analysisSource &&
-                                        (direction == "BUY" || direction == "SELL")
-                                    ) {
-                                        deltaRub += trade.signedAmount
-                                        if (direction == "BUY") buyTurnover += trade.amount
-                                        if (direction == "SELL") sellTurnover += trade.amount
-                                        cvd += trade.signedQty
-                                    }
-
-                                    status =
-                                        "LIVE · Получена сделка $direction"
-                                }
-                            }
-                        }
-
-                        val subscription =
-                            root.optJSONObject("subscribeTradesResponse")
-                                ?: root.optJSONObject("result")
-                                    ?.optJSONObject("subscribeTradesResponse")
-
-                        if (subscription != null) {
-
-                            val subscriptions =
-                                subscription.optJSONArray("tradeSubscriptions")
-
-                            val subscriptionStatus =
-                                subscriptions
-                                    ?.optJSONObject(0)
-                                    ?.optString("subscriptionStatus")
-                                    ?: "Статус не указан"
-
-                            mainHandler.post {
-                                status = "Статус подписки: $subscriptionStatus"
-                                if (subscriptionStatus == "SUBSCRIPTION_STATUS_SUCCESS") {
-                                    authenticated = true
-                                }
-                            }
-                        }
-
-                        val error = root.optJSONObject("error")
-
-                        if (error != null) {
-                            mainHandler.post {
-                                status =
-                                    "Ошибка API: ${
-                                        error.optString("message")
-                                    }"
-                            }
-                        }
-
-                    } catch (e: Exception) {
-
-                        mainHandler.post {
-                            status =
-                                "Ошибка обработки данных: ${e.message}"
-                        }
-                    }
-                }
-
-                override fun onClosing(
-                    webSocket: WebSocket,
-                    code: Int,
-                    reason: String
-                ) {
-                    webSocket.close(code, reason)
-                }
-
-                override fun onClosed(
-                    webSocket: WebSocket,
-                    code: Int,
-                    reason: String
-                ) {
-                    mainHandler.post {
-                        status = "Соединение закрыто: $reason"
-                    }
-                }
-
-                override fun onFailure(
-                    webSocket: WebSocket,
-                    t: Throwable,
-                    response: Response?
-                ) {
-
-                    mainHandler.post {
-                        status =
-                            "Ошибка WebSocket: ${t.message ?: "нет соединения"}"
-                        running = false
-                    }
-                }
-            }
-
-            socket = wsClient.newWebSocket(request, listener)
-        }
-
-        onDispose {
-            socket?.close(1000, "Остановлено пользователем")
-        }
-    }
 }
