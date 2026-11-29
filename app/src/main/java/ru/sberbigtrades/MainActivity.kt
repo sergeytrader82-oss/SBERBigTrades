@@ -4,9 +4,7 @@ import android.os.Bundle
 import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.ClipData
@@ -1083,7 +1081,7 @@ private fun BigTradesScreen(
             Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 50", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { filter = "Все сделки" }, enabled = filter != "Все сделки") { Text("ВСЕ") }
-                TextButton(onClick = { filter = "Только биржевые" }, enabled = filter != "Только биржевые") { Text("EXCHANGE") }
+                TextButton(onClick = { filter = "Только биржевые" }, enabled = filter != "Только биржевые") { Text(analysisSource.removePrefix("TRADE_SOURCE_")) }
             }
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B1118)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
