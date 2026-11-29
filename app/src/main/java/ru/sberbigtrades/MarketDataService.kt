@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 class MarketDataService : Service() {
     companion object {
         const val ACTION_START = "ru.sberbigtrades.action.START"
+        const val ACTION_RESTART = "ru.sberbigtrades.action.RESTART"
         const val ACTION_STOP = "ru.sberbigtrades.action.STOP"
         const val ACTION_SHOW_OVERLAY = "ru.sberbigtrades.action.SHOW_OVERLAY"
         const val ACTION_HIDE_OVERLAY = "ru.sberbigtrades.action.HIDE_OVERLAY"
@@ -87,6 +88,13 @@ class MarketDataService : Service() {
                 startForeground(NOTIFICATION_ID, buildNotification("Запуск плавающего окна"))
                 if (socket == null) connect()
                 showOverlay()
+            }
+            ACTION_RESTART -> {
+                stopStream()
+                delta = 0.0
+                cvd = 0L
+                startForeground(NOTIFICATION_ID, buildNotification("Переключение инструмента…"))
+                connect()
             }
             ACTION_HIDE_OVERLAY -> removeOverlay()
             ACTION_RESET_ANALYSIS -> {
