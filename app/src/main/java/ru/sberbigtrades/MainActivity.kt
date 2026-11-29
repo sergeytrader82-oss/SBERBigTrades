@@ -348,12 +348,24 @@ fun Screen(context: Context) {
                     }
                     Text(status, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
                     }
-                    Text(
-                        "by.Sergio",
-                        color = Color.LightGray,
-                        fontSize = 13.sp,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 126.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "by.Sergio",
+                            color = Color.LightGray,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            "ver.1.0",
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             } else {
                 Row(
