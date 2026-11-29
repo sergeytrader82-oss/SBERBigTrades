@@ -1047,8 +1047,6 @@ fun Screen(context: Context) {
         }
     }
 
-}
-
 @Composable
 private fun BigTradesScreen(
     trades: List<Trade>,
