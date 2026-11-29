@@ -168,6 +168,36 @@ private fun KeyRoundIcon(
     }
 }
 
+@Composable
+private fun JournalIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFF38BDF8)
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val strokeWidth = 2.6.dp.toPx()
+        val left = size.width * 0.20f
+        val right = size.width * 0.80f
+        val top = size.height * 0.16f
+        val bottom = size.height * 0.84f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(right - left, bottom - top),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+            style = Stroke(width = strokeWidth)
+        )
+        listOf(0.38f, 0.52f, 0.66f).forEach { y ->
+            drawLine(
+                color,
+                Offset(size.width * 0.34f, size.height * y),
+                Offset(size.width * 0.68f, size.height * y),
+                strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
 private const val WS_URL =
     "wss://invest-public-api.tbank.ru/ws/tinkoff.public.invest.api.contract.v1.MarketDataStreamService/MarketDataServerSideStream"
 
@@ -314,6 +344,7 @@ fun Screen(context: Context) {
 }
 
     var messageLog by remember { mutableStateOf(listOf<String>()) }
+    var showJournal by remember { mutableStateOf(false) }
 
     var running by remember {
         mutableStateOf(false)
@@ -533,6 +564,9 @@ fun Screen(context: Context) {
                         fontWeight = FontWeight.Bold
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showJournal = true }) {
+                            JournalIcon()
+                        }
                         IconButton(
                             onClick = {
                                 context.startService(
@@ -562,6 +596,29 @@ fun Screen(context: Context) {
                     }
                 }
 
+                if (showJournal) {
+                    JournalScreen(
+                        status = status,
+                        running = running,
+                        messageLog = messageLog,
+                        panel = panel,
+                        onBack = { showJournal = false },
+                        onCopy = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "Журнал WebSocket BigTrades",
+                                    messageLog.joinToString("\n\n---\n\n")
+                                )
+                            )
+                            Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
+                        },
+                        onClear = {
+                            messageLog = emptyList()
+                            debugMessage = "Журнал очищен"
+                        }
+                    )
+                } else {
             Text(
                 "Поток сделок · Delta · CVD",
                 color = Color.LightGray
@@ -705,30 +762,6 @@ fun Screen(context: Context) {
                 color = Color.LightGray,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
-			Text("ЖУРНАЛ WebSocket (${messageLog.size})", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold)
-
-Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    OutlinedButton(onClick = {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Журнал WebSocket SBER", messageLog.joinToString("\n\n---\n\n")))
-        Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
-    }) { Text("Копировать журнал") }
-
-    OutlinedButton(onClick = {
-        messageLog = emptyList()
-        debugMessage = "Журнал очищен"
-    }) { Text("Очистить") }
-}
-
-LazyColumn(
-    modifier = Modifier.fillMaxWidth().height(150.dp).background(panel).padding(8.dp)
-) {
-    items(messageLog.reversed()) { entry ->
-        Text(entry.take(600) + if (entry.length > 600) "… (показ сокращён)" else "",
-            color = Color(0xFFFFD166), fontSize = 10.sp)
-        Divider(color = Color.DarkGray, modifier = Modifier.padding(vertical = 4.dp))
-    }
-}
 
             Row(
                 Modifier
@@ -952,8 +985,106 @@ LazyColumn(
                     }
                 }
             }
+                }
             }
         }
     }
+
+@Composable
+private fun JournalScreen(
+    status: String,
+    running: Boolean,
+    messageLog: List<String>,
+    panel: Color,
+    onBack: () -> Unit,
+    onCopy: () -> Unit,
+    onClear: () -> Unit
+) {
+    val green = Color(0xFF35D07F)
+    val red = Color(0xFFFF647C)
+    val isError = status.startsWith("Ошибка") || status.startsWith("Соединение закрыто")
+    val isSubscribed = status.contains("SUBSCRIPTION_STATUS_SUCCESS")
+    val statusLabel = when {
+        isError -> "ОШИБКА СОЕДИНЕНИЯ"
+        isSubscribed && running -> "ПОДПИСКА АКТИВНА"
+        running -> "ПОДКЛЮЧЕНИЕ / ОЖИДАНИЕ ПОДПИСКИ"
+        else -> "НЕ ПОДКЛЮЧЕНО"
+    }
+    val statusColor = if (isError) red else if (isSubscribed && running) green else Color(0xFFFFD166)
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "ЖУРНАЛ WebSocket",
+            color = Color.White,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth().background(panel).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("СТАТУС ПОДПИСКИ", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(statusLabel, color = statusColor, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(status, color = Color.LightGray, fontSize = 12.sp)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onCopy, modifier = Modifier.weight(1f)) {
+                Text("КОПИРОВАТЬ ЖУРНАЛ", fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(0.65f)) {
+                Text("ОЧИСТИТЬ", fontSize = 11.sp)
+            }
+        }
+
+        Text(
+            "СООБЩЕНИЯ СЕРВЕРА · ${messageLog.size}",
+            color = Color(0xFFFFD166),
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(Color(0xFF0B1118))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (messageLog.isEmpty()) {
+                item {
+                    Text(
+                        "Журнал пуст. Сообщения WebSocket появятся здесь после подключения.",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            items(messageLog.indices.toList().reversed()) { index ->
+                Text(
+                    messageLog[index],
+                    color = Color(0xFFFFD166),
+                    fontSize = 11.sp
+                )
+                Divider(color = Color.DarkGray)
+            }
+        }
+
+        Button(
+            onClick = onBack,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold)
+        }
+    }
+}
 
 }
