@@ -148,7 +148,7 @@ fun Screen(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    var authenticated by remember { mutableStateOf(false) }
+    var authenticated by remember { mutableStateOf(prefs.getBoolean("authenticated", false)) }
     var tokenVisible by remember { mutableStateOf(false) }
 
     var token by remember {
@@ -224,6 +224,10 @@ fun Screen(context: Context) {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent == null) return
                 intent.getStringExtra(MarketDataService.EXTRA_STATUS)?.let { status = it }
+                intent.getStringExtra(MarketDataService.EXTRA_LOG)?.let { rawLog ->
+                    messageLog = (messageLog + rawLog).takeLast(50)
+                    debugMessage = "Получено сообщение: $rawLog"
+                }
                 if (intent.getBooleanExtra(MarketDataService.EXTRA_AUTHENTICATED, false)) {
                     authenticated = true
                     running = true
