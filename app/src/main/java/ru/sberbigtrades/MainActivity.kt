@@ -546,6 +546,7 @@ LazyColumn(
                     onClick = {
                         analysisSource = "TRADE_SOURCE_EXCHANGE"
                         prefs.edit().putString("analysisSource", analysisSource).apply()
+                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_RESET_ANALYSIS))
                         deltaRub = 0.0
                         cvd = 0L
                         buyTurnover = 0.0
