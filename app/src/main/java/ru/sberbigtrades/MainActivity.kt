@@ -223,7 +223,10 @@ fun Screen(context: Context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent == null) return
-                intent.getStringExtra(MarketDataService.EXTRA_STATUS)?.let { status = it }
+                intent.getStringExtra(MarketDataService.EXTRA_STATUS)?.let {
+                    status = it
+                    if (it.startsWith("Ошибка") || it.startsWith("Соединение закрыто")) running = false
+                }
                 intent.getStringExtra(MarketDataService.EXTRA_LOG)?.let { rawLog ->
                     messageLog = (messageLog + rawLog).takeLast(50)
                     debugMessage = "Получено сообщение: $rawLog"
@@ -436,6 +439,19 @@ fun Screen(context: Context) {
                 ) {
                     Text("Остановить")
                 }
+            }
+
+            TextButton(
+                onClick = {
+                    context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
+                    prefs.edit().putBoolean("authenticated", false).apply()
+                    authenticated = false
+                    running = false
+                    status = "Введите новый API-ключ T-Invest"
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("СМЕНИТЬ API-КЛЮЧ")
             }
 
             OutlinedButton(
