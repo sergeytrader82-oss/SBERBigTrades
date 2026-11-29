@@ -37,6 +37,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -871,15 +872,26 @@ fun Screen(context: Context) {
                 ) { Text("Только биржевые") }
             }
 
-            LazyColumn(
-                Modifier.fillMaxSize()
-            ) {
+            // Список формируется в порядке от новых сделок к старым.
+            // При появлении новой верхней записи автоматически возвращаемся к началу.
+            val visibleTrades = trades
+                .filter { it.amount >= threshold }
+                .filter { tradeFilter == "Все сделки" || it.source == analysisSource }
+                .sortedByDescending { it.time }
+            val tradesListState = rememberLazyListState()
 
+            LaunchedEffect(visibleTrades.firstOrNull()?.id) {
+                if (visibleTrades.isNotEmpty()) {
+                    tradesListState.animateScrollToItem(0)
+                }
+            }
+
+            LazyColumn(
+                state = tradesListState,
+                modifier = Modifier.fillMaxSize()
+            ) {
                 items(
-                    items = trades
-                        .filter { it.amount >= threshold }
-                        .filter { tradeFilter == "Все сделки" || it.source == analysisSource }
-                        .sortedByDescending { it.time },
+                    items = visibleTrades,
                     key = { it.id }
                 ) { t ->
 
