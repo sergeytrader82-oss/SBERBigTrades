@@ -79,11 +79,11 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
         // Получаем все категории инструментов, доступные для торговли через API.
         // INSTRUMENT_STATUS_BASE возвращает базовый список доступных для API бумаг.
         val endpoints = listOf(
-            "GetShares" to "Акция",
-            "GetFutures" to "Фьючерс",
-            "GetBonds" to "Облигация",
-            "GetEtfs" to "Фонд ETF",
-            "GetCurrencies" to "Валюта"
+            "Shares" to "Акция",
+            "Futures" to "Фьючерс",
+            "Bonds" to "Облигация",
+            "Etfs" to "Фонд ETF",
+            "Currencies" to "Валюта"
         )
         val found = mutableListOf<InstrumentOption>()
         var successfulRequests = 0
