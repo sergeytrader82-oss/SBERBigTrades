@@ -162,6 +162,10 @@ fun Screen(context: Context) {
         mutableStateOf("Все сделки")
     }
 
+    var analysisSource by remember {
+        mutableStateOf("TRADE_SOURCE_EXCHANGE")
+    }
+
     val dark = Color(0xFF10151C)
     val panel = Color(0xFF1B2430)
     val green = Color(0xFF35D07F)
@@ -359,6 +363,31 @@ LazyColumn(
                 }
             }
 
+            Text("Источник для анализа Delta / CVD / оборота", color = Color.White, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        analysisSource = "TRADE_SOURCE_EXCHANGE"
+                        deltaRub = 0.0
+                        cvd = 0L
+                        buyTurnover = 0.0
+                        sellTurnover = 0.0
+                    },
+                    enabled = analysisSource != "TRADE_SOURCE_EXCHANGE"
+                ) { Text("EXCHANGE") }
+                OutlinedButton(
+                    onClick = {
+                        analysisSource = "TRADE_SOURCE_DEALER"
+                        deltaRub = 0.0
+                        cvd = 0L
+                        buyTurnover = 0.0
+                        sellTurnover = 0.0
+                    },
+                    enabled = analysisSource != "TRADE_SOURCE_DEALER"
+                ) { Text("DEALER") }
+            }
+            Text("Показатели накапливаются только по выбранному источнику. При смене источника расчёты обнуляются.", color = Color.LightGray, fontSize = 11.sp)
+
             Spacer(Modifier.height(10.dp))
 
             Text(
@@ -387,7 +416,7 @@ LazyColumn(
                 items(
                     items = trades
                         .filter { it.amount >= threshold }
-                        .filter { tradeFilter == "Все сделки" || it.source == "TRADE_SOURCE_EXCHANGE" }
+                        .filter { tradeFilter == "Все сделки" || it.source == analysisSource }
                         .sortedByDescending { it.time },
                     key = { it.id }
                 ) { t ->
@@ -638,7 +667,7 @@ LazyColumn(
                                         listOf(trade) + trades
                                     ).take(500)
 
-                                    if (source == "TRADE_SOURCE_EXCHANGE" &&
+                                    if (source == analysisSource &&
                                         (direction == "BUY" || direction == "SELL")
                                     ) {
                                         deltaRub += trade.signedAmount
