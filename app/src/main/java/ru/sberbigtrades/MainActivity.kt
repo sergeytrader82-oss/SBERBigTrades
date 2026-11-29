@@ -990,6 +990,8 @@ fun Screen(context: Context) {
         }
     }
 
+}
+
 @Composable
 private fun JournalScreen(
     status: String,
@@ -1085,6 +1087,4 @@ private fun JournalScreen(
             Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold)
         }
     }
-}
-
 }
