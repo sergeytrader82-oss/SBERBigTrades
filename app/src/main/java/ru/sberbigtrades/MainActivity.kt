@@ -21,6 +21,13 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -47,6 +54,74 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+
+private data class InstrumentOption(
+    val id: String,
+    val figi: String,
+    val ticker: String,
+    val name: String,
+    val kind: String
+) {
+    val displayName: String
+        get() = "$ticker — $name"
+}
+
+private suspend fun loadAvailableInstruments(token: String): List<InstrumentOption> =
+    withContext(Dispatchers.IO) {
+        val httpClient = OkHttpClient.Builder()
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+        val endpoints = listOf(
+            "GetShares" to "Акция",
+            "GetFutures" to "Фьючерс"
+        )
+        val found = mutableListOf<InstrumentOption>()
+        var successfulRequests = 0
+
+        endpoints.forEach { (method, kind) ->
+            val body = JSONObject()
+                .put("instrumentStatus", "INSTRUMENT_STATUS_BASE")
+                .toString()
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("https://invest-public-api.tbank.ru/rest/tinkoff.public.invest.api.contract.v1.InstrumentsService/$method")
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "application/json")
+                .post(body)
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("$method: HTTP ${response.code}")
+                }
+                successfulRequests++
+                val json = JSONObject(response.body?.string().orEmpty())
+                val array = json.optJSONArray("instruments") ?: org.json.JSONArray()
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val uid = item.optString("uid").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                    val figi = item.optString("figi").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                    val id = uid.ifBlank { figi }
+                    if (id.isBlank()) continue
+                    found.add(
+                        InstrumentOption(
+                            id = id,
+                            figi = figi,
+                            ticker = item.optString("ticker").ifBlank { item.optString("classCode") },
+                            name = item.optString("name").ifBlank { item.optString("ticker") },
+                            kind = kind
+                        )
+                    )
+                }
+            }
+        }
+
+        if (successfulRequests == 0) throw IOException("Не удалось получить список инструментов")
+        found.distinctBy { it.id }
+            .sortedWith(compareBy<InstrumentOption> { it.kind }.thenBy { it.ticker })
+    }
+
 
 private const val SBER_LOT_SIZE = 10L
 
@@ -164,6 +239,11 @@ fun Screen(context: Context) {
                 ?: "BBG004730N88"
         )
     }
+
+    var instrumentOptions by remember { mutableStateOf(listOf<InstrumentOption>()) }
+    var instrumentsLoading by remember { mutableStateOf(false) }
+    var instrumentMenuExpanded by remember { mutableStateOf(false) }
+    var instrumentsError by remember { mutableStateOf("") }
 
     var thresholdText by remember {
         mutableStateOf(
@@ -286,6 +366,23 @@ fun Screen(context: Context) {
         }
     }
 
+    LaunchedEffect(authenticated, token) {
+        if (authenticated && token.isNotBlank()) {
+            instrumentsLoading = true
+            instrumentsError = ""
+            try {
+                instrumentOptions = loadAvailableInstruments(token)
+                if (instrumentOptions.isEmpty()) {
+                    instrumentsError = "По этому API-ключу акции и фьючерсы не найдены"
+                }
+            } catch (e: Exception) {
+                instrumentsError = "Не удалось загрузить инструменты: ${e.message ?: "ошибка API"}"
+            } finally {
+                instrumentsLoading = false
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFF38BDF8),
@@ -387,7 +484,7 @@ fun Screen(context: Context) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "SBER BIG TRADES",
+                        "BIG TRADES",
                         color = Color.White,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
@@ -408,27 +505,110 @@ fun Screen(context: Context) {
 
             Spacer(Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = instrument,
-                onValueChange = { instrument = it },
-                label = { Text("FIGI / instrumentId") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(modifier = Modifier.weight(1.65f)) {
+                    val selectedInstrument = instrumentOptions.firstOrNull {
+                        it.id == instrument || it.figi == instrument
+                    }
+                    OutlinedTextField(
+                        value = selectedInstrument?.displayName ?: instrument,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Инструмент", fontSize = 11.sp) },
+                        trailingIcon = {
+                            Text(
+                                if (instrumentMenuExpanded) "▲" else "▼",
+                                color = Color.LightGray,
+                                fontSize = 11.sp
+                            )
+                        },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .clickable { instrumentMenuExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = instrumentMenuExpanded,
+                        onDismissRequest = { instrumentMenuExpanded = false },
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        when {
+                            instrumentsLoading -> DropdownMenuItem(
+                                text = { Text("Загрузка инструментов…") },
+                                onClick = {},
+                                enabled = false
+                            )
+                            instrumentOptions.isEmpty() -> DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        instrumentsError.ifBlank { "Список инструментов пуст" },
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                onClick = {},
+                                enabled = false
+                            )
+                            else -> instrumentOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(option.displayName, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                option.kind + if (option.figi.isNotBlank()) " · ${option.figi}" else "",
+                                                color = Color.LightGray,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        instrumentMenuExpanded = false
+                                        if (instrument != option.id) {
+                                            instrument = option.id
+                                            prefs.edit().putString("instrument", option.id).apply()
+                                            trades = emptyList()
+                                            cvd = 0L
+                                            deltaRub = 0.0
+                                            buyTurnover = 0.0
+                                            sellTurnover = 0.0
+                                            if (running) {
+                                                status = "Переключение на ${option.ticker}…"
+                                                context.startService(
+                                                    Intent(context, MarketDataService::class.java)
+                                                        .setAction(MarketDataService.ACTION_RESTART)
+                                                )
+                                            } else {
+                                                status = "Выбран инструмент ${option.ticker}"
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
 
-            OutlinedTextField(
-                value = thresholdText,
-                onValueChange = {
-                    thresholdText = it
-                    threshold = it.toDoubleOrNull() ?: 1.0
-                },
-                label = { Text("Порог сделки, ₽") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+                OutlinedTextField(
+                    value = thresholdText,
+                    onValueChange = {
+                        thresholdText = it
+                        threshold = it.toDoubleOrNull() ?: 1.0
+                    },
+                    label = { Text("Порог, ₽", fontSize = 11.sp) },
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                )
+            }
 
             Spacer(Modifier.height(8.dp))
 
