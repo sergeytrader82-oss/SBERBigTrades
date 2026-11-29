@@ -170,6 +170,26 @@ private fun KeyRoundIcon(
 }
 
 @Composable
+private fun BigTradesIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFF35D07F)
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val w = 2.8.dp.toPx()
+        val left = size.width * 0.16f
+        val bottom = size.height * 0.82f
+        drawLine(color, Offset(left, bottom), Offset(size.width * 0.86f, bottom), w, cap = StrokeCap.Round)
+        drawLine(color, Offset(left, bottom), Offset(left, size.height * 0.16f), w, cap = StrokeCap.Round)
+        val bars = listOf(0.30f to 0.55f, 0.49f to 0.38f, 0.68f to 0.22f)
+        bars.forEach { (x, y) ->
+            drawLine(color, Offset(size.width * x, bottom), Offset(size.width * x, size.height * y), w * 1.8f, cap = StrokeCap.Round)
+        }
+        drawLine(color, Offset(size.width * 0.25f, size.height * 0.48f), Offset(size.width * 0.48f, size.height * 0.34f), w, cap = StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.48f, size.height * 0.34f), Offset(size.width * 0.70f, size.height * 0.18f), w, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
 private fun JournalIcon(
     modifier: Modifier = Modifier,
     color: Color = Color(0xFF38BDF8)
@@ -346,6 +366,7 @@ fun Screen(context: Context) {
 
     var messageLog by remember { mutableStateOf(listOf<String>()) }
     var showJournal by remember { mutableStateOf(false) }
+    var showBigTrades by remember { mutableStateOf(false) }
 
     var running by remember {
         mutableStateOf(false)
@@ -565,6 +586,9 @@ fun Screen(context: Context) {
                         fontWeight = FontWeight.Bold
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showBigTrades = true }) {
+                            BigTradesIcon()
+                        }
                         IconButton(onClick = { showJournal = true }) {
                             JournalIcon()
                         }
@@ -618,6 +642,17 @@ fun Screen(context: Context) {
                             messageLog = emptyList()
                             debugMessage = "Журнал очищен"
                         }
+                    )
+                } else if (showBigTrades) {
+                    BigTradesScreen(
+                        trades = trades,
+                        threshold = threshold,
+                        deltaRub = deltaRub,
+                        cvd = cvd,
+                        buyTurnover = buyTurnover,
+                        sellTurnover = sellTurnover,
+                        analysisSource = analysisSource,
+                        onBack = { showBigTrades = false }
                     )
                 } else {
             Text(
@@ -739,24 +774,6 @@ fun Screen(context: Context) {
             }
 
             Spacer(Modifier.height(8.dp))
-
-            OutlinedButton(
-                onClick = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-                        status = "Разрешите SBER BigTrades отображаться поверх других приложений, затем вернитесь и нажмите кнопку ещё раз."
-                        val permissionIntent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + context.packageName)
-                        )
-                        context.startActivity(permissionIntent)
-                    } else {
-                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_SHOW_OVERLAY))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("ОТКРЫТЬ ПЛАВАЮЩЕЕ ОКНО")
-            }
 
             Text(
                 status,
@@ -1002,6 +1019,95 @@ fun Screen(context: Context) {
         }
     }
 
+}
+
+@Composable
+private fun BigTradesScreen(
+    trades: List<Trade>,
+    threshold: Double,
+    deltaRub: Double,
+    cvd: Long,
+    buyTurnover: Double,
+    sellTurnover: Double,
+    analysisSource: String,
+    onBack: () -> Unit
+) {
+    val green = Color(0xFF35D07F)
+    val red = Color(0xFFFF647C)
+    val panel = Color(0xFF1B2430)
+    var filter by remember { mutableStateOf("Все сделки") }
+    val visibleTrades = trades.filter { it.amount >= threshold }
+        .filter { filter == "Все сделки" || it.source == analysisSource }
+        .sortedByDescending { it.time }
+    val listState = rememberLazyListState()
+    LaunchedEffect(visibleTrades.firstOrNull()?.id) {
+        if (visibleTrades.isNotEmpty()) listState.animateScrollToItem(0)
+    }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("КРУПНЫЕ СДЕЛКИ · LIVE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            TextButton(onClick = onBack) { Text("НАЗАД", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).background(panel).padding(12.dp)) {
+                Text("DELTA", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%+,.0f ₽", deltaRub), color = if (deltaRub >= 0) green else red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+            Column(Modifier.weight(1f).background(panel).padding(12.dp)) {
+                Text("CVD", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%+,d шт", cvd), color = if (cvd >= 0) green else red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(panel).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("ПОКУПКИ", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%,.0f ₽", buyTurnover), color = green, fontWeight = FontWeight.Bold)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("ПРОДАЖИ", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("Последняя крупная сделка", color = Color.White, fontWeight = FontWeight.Bold)
+        val latest = visibleTrades.firstOrNull()
+        Column(Modifier.fillMaxWidth().background(panel).padding(12.dp)) {
+            if (latest == null) {
+                Text("Ожидание сделок от " + String.format(Locale.US, "%,.0f", threshold) + " ₽", color = Color.LightGray)
+            } else {
+                Text(latest.direction + " · " + String.format(Locale.US, "%,.0f ₽", latest.amount), color = if (latest.direction == "BUY") green else red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(String.format(Locale.US, "%.2f ₽", latest.price) + " · " + String.format(Locale.US, "%,d акций", latest.qty), color = Color.White)
+                Text(formatLocalTime(latest.time) + " · " + latest.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 11.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 50", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { filter = "Все сделки" }, enabled = filter != "Все сделки") { Text("ВСЕ") }
+                TextButton(onClick = { filter = "Только биржевые" }, enabled = filter != "Только биржевые") { Text("EXCHANGE") }
+            }
+        }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B1118)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (visibleTrades.isEmpty()) {
+                item { Text("Крупных сделок пока нет. Новые сделки появятся здесь автоматически.", color = Color.Gray, fontSize = 13.sp) }
+            }
+            items(visibleTrades, key = { it.id }) { trade ->
+                val isBuy = trade.direction == "BUY"
+                Row(Modifier.fillMaxWidth().background(panel).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(trade.direction, color = if (isBuy) green else red, fontWeight = FontWeight.Bold)
+                        Text(formatLocalTime(trade.time), color = Color.LightGray, fontSize = 11.sp)
+                        Text(trade.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 10.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(String.format(Locale.US, "%.2f ₽", trade.price), color = Color.White)
+                        Text(String.format(Locale.US, "%,d шт", trade.qty), color = Color.LightGray, fontSize = 12.sp)
+                        Text(String.format(Locale.US, "%,.0f ₽", trade.amount), color = if (isBuy) green else red, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold) }
+    }
 }
 
 @Composable
