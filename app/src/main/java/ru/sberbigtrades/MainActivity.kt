@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,14 +82,13 @@ private fun SplashScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier.size(104.dp).background(Color(0xFF183D30), MaterialTheme.shapes.large),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("B", color = green, fontSize = 58.sp, fontWeight = FontWeight.Black)
-        }
+        Image(
+            painter = painterResource(id = R.mipmap.ic_launcher),
+            contentDescription = "Логотип BigTrades",
+            modifier = Modifier.size(112.dp)
+        )
         Spacer(Modifier.height(20.dp))
-        Text("SBER BigTrades", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text("BigTrades", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text("Профессиональный анализ рыночных сделок", color = Color.LightGray, fontSize = 13.sp)
         Spacer(Modifier.height(56.dp))
@@ -289,21 +290,21 @@ fun Screen(context: Context) {
         ) {
 
             if (!authenticated) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier.size(76.dp).background(Color(0xFF183D30), MaterialTheme.shapes.large),
-                        contentAlignment = Alignment.Center
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Text("B", color = green, fontSize = 42.sp, fontWeight = FontWeight.Black)
-                    }
+                    Image(
+                        painter = painterResource(id = R.mipmap.ic_launcher),
+                        contentDescription = "Логотип BigTrades",
+                        modifier = Modifier.size(100.dp)
+                    )
                     Spacer(Modifier.height(16.dp))
-                    Text("SBER BigTrades", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("BigTrades", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("Авторизация через T-Invest API", color = Color.LightGray)
+                    Text("Введите новый API-ключ T-Invest", color = Color.LightGray)
                     Spacer(Modifier.height(24.dp))
                     OutlinedTextField(
                         value = token,
@@ -346,6 +347,13 @@ fun Screen(context: Context) {
                         Text("ВОЙТИ", fontWeight = FontWeight.Bold)
                     }
                     Text(status, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
+                    }
+                    Text(
+                        "by.Sergio",
+                        color = Color.LightGray,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    )
                 }
             } else {
                 Row(
