@@ -576,7 +576,7 @@ fun Screen(context: Context) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(panel)
-                        .padding(vertical = 2.dp)
+                        .padding(vertical = 1.dp)
                 ) {
                     Text(
                         "BIG TRADES",
