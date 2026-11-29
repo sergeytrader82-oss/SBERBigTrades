@@ -581,7 +581,7 @@ fun Screen(context: Context) {
                     Text(
                         "BIG TRADES",
                         color = Color.White,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 24.sp),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.Center)
                     )
