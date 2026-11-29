@@ -773,12 +773,6 @@ fun Screen(context: Context) {
 
             Spacer(Modifier.height(8.dp))
 
-            Text(
-                status,
-                color = Color.LightGray,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-
             Row(
                 Modifier
                     .fillMaxWidth()
