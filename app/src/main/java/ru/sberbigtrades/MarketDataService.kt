@@ -83,7 +83,11 @@ class MarketDataService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_SHOW_OVERLAY -> showOverlay()
+            ACTION_SHOW_OVERLAY -> {
+                startForeground(NOTIFICATION_ID, buildNotification("Запуск плавающего окна"))
+                if (socket == null) connect()
+                showOverlay()
+            }
             ACTION_HIDE_OVERLAY -> removeOverlay()
             ACTION_RESET_ANALYSIS -> {
                 delta = 0.0
