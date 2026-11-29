@@ -653,11 +653,6 @@ fun Screen(context: Context) {
                         onBack = { showBigTrades = false }
                     )
                 } else {
-            Text(
-                "Поток сделок · Delta · CVD",
-                color = Color.LightGray
-            )
-
             Spacer(Modifier.height(12.dp))
 
             Row(
