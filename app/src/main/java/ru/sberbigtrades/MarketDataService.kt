@@ -36,6 +36,7 @@ class MarketDataService : Service() {
         const val ACTION_STOP = "ru.sberbigtrades.action.STOP"
         const val ACTION_SHOW_OVERLAY = "ru.sberbigtrades.action.SHOW_OVERLAY"
         const val ACTION_HIDE_OVERLAY = "ru.sberbigtrades.action.HIDE_OVERLAY"
+        const val ACTION_RESET_ANALYSIS = "ru.sberbigtrades.action.RESET_ANALYSIS"
         const val ACTION_UPDATE = "ru.sberbigtrades.action.UPDATE"
         const val EXTRA_STATUS = "status"
         const val EXTRA_AUTHENTICATED = "authenticated"
@@ -83,6 +84,12 @@ class MarketDataService : Service() {
             }
             ACTION_SHOW_OVERLAY -> showOverlay()
             ACTION_HIDE_OVERLAY -> removeOverlay()
+            ACTION_RESET_ANALYSIS -> {
+                delta = 0.0
+                cvd = 0L
+                updateOverlay()
+                publishStatus("Расчёты Delta / CVD сброшены")
+            }
             ACTION_START, null -> {
                 startForeground(NOTIFICATION_ID, buildNotification("Подключение к T-Invest…"))
                 if (socket == null) connect()
