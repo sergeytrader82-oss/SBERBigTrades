@@ -7,6 +7,11 @@ import android.content.ClipboardManager
 import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -49,8 +54,41 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            Screen(this)
+            var showSplash by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(1200)
+                showSplash = false
+            }
+            if (showSplash) SplashScreen() else Screen(this)
         }
+    }
+}
+
+@Composable
+private fun SplashScreen() {
+    val dark = Color(0xFF101720)
+    val green = Color(0xFF35D07F)
+    Column(
+        modifier = Modifier.fillMaxSize().background(dark).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(104.dp).background(Color(0xFF183D30), MaterialTheme.shapes.large),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("B", color = green, fontSize = 58.sp, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("SBER BigTrades", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Профессиональный анализ рыночных сделок", color = Color.LightGray, fontSize = 13.sp)
+        Spacer(Modifier.height(56.dp))
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(0.58f),
+            color = green,
+            trackColor = Color(0xFF293541)
+        )
     }
 }
 
@@ -102,6 +140,9 @@ fun Screen(context: Context) {
         "prefs",
         Context.MODE_PRIVATE
     )
+
+    var authenticated by remember { mutableStateOf(false) }
+    var tokenVisible by remember { mutableStateOf(false) }
 
     var token by remember {
         mutableStateOf(
@@ -186,12 +227,82 @@ fun Screen(context: Context) {
                 .padding(16.dp)
         ) {
 
-            Text(
-                "SBER BIG TRADES",
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
+            if (!authenticated) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier.size(76.dp).background(Color(0xFF183D30), MaterialTheme.shapes.large),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("B", color = green, fontSize = 42.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("SBER BigTrades", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Авторизация через T-Invest API", color = Color.LightGray)
+                    Spacer(Modifier.height(24.dp))
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it },
+                        label = { Text("API-ключ T-Invest") },
+                        singleLine = true,
+                        visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(onClick = { tokenVisible = !tokenVisible }) {
+                        Text(if (tokenVisible) "Скрыть ключ" else "Показать ключ")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            if (token.isBlank()) {
+                                status = "Введите API-ключ T-Invest"
+                            } else if (instrument.isBlank()) {
+                                status = "Не указан инструмент"
+                            } else {
+                                prefs.edit()
+                                    .putString("token", token.trim())
+                                    .putString("instrument", instrument.trim())
+                                    .putString("threshold", thresholdText)
+                                    .apply()
+                                trades = emptyList()
+                                cvd = 0L
+                                deltaRub = 0.0
+                                buyTurnover = 0.0
+                                sellTurnover = 0.0
+                                running = true
+                                status = "Подключение к T-Invest..."
+                            }
+                        },
+                        enabled = !running,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("ВОЙТИ", fontWeight = FontWeight.Bold)
+                    }
+                    Text(status, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "SBER BIG TRADES",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = {
+                        running = false
+                        (context as? ComponentActivity)?.finishAffinity()
+                    }) {
+                        Text("ВЫХОД", color = red, fontWeight = FontWeight.Bold)
+                    }
+                }
 
             Text(
                 "Поток сделок · Delta · CVD",
@@ -199,14 +310,6 @@ fun Screen(context: Context) {
             )
 
             Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
-                label = { Text("API-ключ T-Invest") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
 
             OutlinedTextField(
                 value = instrument,
@@ -523,6 +626,7 @@ LazyColumn(
                     }
                 }
             }
+            }
         }
     }
 
@@ -665,7 +769,7 @@ LazyColumn(
 
                                     trades = (
                                         listOf(trade) + trades
-                                    ).take(500)
+                                    ).take(50)
 
                                     if (source == analysisSource &&
                                         (direction == "BUY" || direction == "SELL")
@@ -699,8 +803,10 @@ LazyColumn(
                                     ?: "Статус не указан"
 
                             mainHandler.post {
-                                status =
-                                    "Статус подписки: $subscriptionStatus"
+                                status = "Статус подписки: $subscriptionStatus"
+                                if (subscriptionStatus == "SUBSCRIPTION_STATUS_SUCCESS") {
+                                    authenticated = true
+                                }
                             }
                         }
 
