@@ -155,6 +155,9 @@ fun Screen(context: Context) {
         mutableDoubleStateOf(0.0)
     }
 
+    var buyTurnover by remember { mutableDoubleStateOf(0.0) }
+    var sellTurnover by remember { mutableDoubleStateOf(0.0) }
+
     var tradeFilter by remember {
         mutableStateOf("Все сделки")
     }
@@ -245,6 +248,8 @@ fun Screen(context: Context) {
                             trades = emptyList()
                             cvd = 0L
                             deltaRub = 0.0
+                            buyTurnover = 0.0
+                            sellTurnover = 0.0
 
                             running = true
                             status = "Подключение WebSocket..."
@@ -335,6 +340,22 @@ LazyColumn(
                         color = if (cvd >= 0) green else red,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                Modifier.fillMaxWidth().background(panel).padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Покупки EXCHANGE", color = Color.LightGray, fontSize = 12.sp)
+                    Text(String.format(Locale.US, "%,.0f ₽", buyTurnover), color = green, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                    Text("Продажи EXCHANGE", color = Color.LightGray, fontSize = 12.sp)
+                    Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -621,6 +642,8 @@ LazyColumn(
                                         (direction == "BUY" || direction == "SELL")
                                     ) {
                                         deltaRub += trade.signedAmount
+                                        if (direction == "BUY") buyTurnover += trade.amount
+                                        if (direction == "SELL") sellTurnover += trade.amount
                                         cvd += trade.signedQty
                                     }
 
