@@ -29,6 +29,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -129,6 +133,40 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
 
 
 private const val SBER_LOT_SIZE = 10L
+
+@Composable
+private fun KeyRoundIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFFF5C451)
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val strokeWidth = 3.2.dp.toPx()
+        val head = Offset(size.width * 0.32f, size.height * 0.32f)
+        val radius = size.minDimension * 0.20f
+        drawCircle(color, radius, head, style = Stroke(width = strokeWidth))
+        drawLine(
+            color,
+            Offset(head.x + radius * 0.72f, head.y + radius * 0.72f),
+            Offset(size.width * 0.82f, size.height * 0.82f),
+            strokeWidth,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color,
+            Offset(size.width * 0.66f, size.height * 0.66f),
+            Offset(size.width * 0.57f, size.height * 0.76f),
+            strokeWidth,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color,
+            Offset(size.width * 0.76f, size.height * 0.76f),
+            Offset(size.width * 0.67f, size.height * 0.86f),
+            strokeWidth,
+            cap = StrokeCap.Round
+        )
+    }
+}
 
 private const val WS_URL =
     "wss://invest-public-api.tbank.ru/ws/tinkoff.public.invest.api.contract.v1.MarketDataStreamService/MarketDataServerSideStream"
@@ -268,7 +306,7 @@ fun Screen(context: Context) {
 
     var status by remember {
         mutableStateOf(
-            "Введите API-ключ и нажмите Подключить"
+            "Подключение управляется через окно входа"
         )
     }
 	var debugMessage by remember {
@@ -494,12 +532,33 @@ fun Screen(context: Context) {
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(onClick = {
-                        running = false
-                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
-                        (context as? ComponentActivity)?.finishAffinity()
-                    }) {
-                        Text("ВЫХОД", color = red, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                context.startService(
+                                    Intent(context, MarketDataService::class.java)
+                                        .setAction(MarketDataService.ACTION_STOP)
+                                )
+                                prefs.edit()
+                                    .putBoolean("authenticated", false)
+                                    .remove("token")
+                                    .apply()
+                                token = ""
+                                tokenVisible = false
+                                authenticated = false
+                                running = false
+                                status = "Введите новый API-ключ T-Invest"
+                            }
+                        ) {
+                            KeyRoundIcon()
+                        }
+                        TextButton(onClick = {
+                            running = false
+                            context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
+                            (context as? ComponentActivity)?.finishAffinity()
+                        }) {
+                            Text("ВЫХОД", color = red, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -616,64 +675,6 @@ fun Screen(context: Context) {
             }
 
             Spacer(Modifier.height(8.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-
-                Button(
-                    onClick = {
-                        if (token.isBlank()) {
-                            status = "Введите API-ключ T-Invest"
-                        } else if (instrument.isBlank()) {
-                            status = "Введите FIGI инструмента"
-                        } else {
-                            prefs.edit()
-                                .putString("token", token)
-                                .putString("instrument", instrument)
-                                .putString("threshold", thresholdText)
-                                .apply()
-
-                            trades = emptyList()
-                            cvd = 0L
-                            deltaRub = 0.0
-                            buyTurnover = 0.0
-                            sellTurnover = 0.0
-
-                            running = true
-                            status = "Подключение WebSocket..."
-                            val serviceIntent = Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_START)
-                            ContextCompat.startForegroundService(context, serviceIntent)
-                        }
-                    },
-                    enabled = !running
-                ) {
-                    Text("Подключить")
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        running = false
-                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
-                        status = "Остановка соединения..."
-                    }
-                ) {
-                    Text("Остановить")
-                }
-            }
-
-            TextButton(
-                onClick = {
-                    context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
-                    prefs.edit().putBoolean("authenticated", false).apply()
-                    authenticated = false
-                    running = false
-                    status = "Введите новый API-ключ T-Invest"
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("СМЕНИТЬ API-КЛЮЧ")
-            }
 
             OutlinedButton(
                 onClick = {
