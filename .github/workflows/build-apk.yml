@@ -2,6 +2,9 @@ name: Build APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/startup-auth-floating-window
 
 jobs:
   build:
