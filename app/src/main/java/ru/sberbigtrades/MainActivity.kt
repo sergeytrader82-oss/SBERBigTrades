@@ -274,6 +274,18 @@ fun Screen(context: Context) {
         onDispose { context.unregisterReceiver(receiver) }
     }
 
+    // Подстраховка перехода на главный экран: если успешный broadcast
+    // от сервиса не дошёл до Activity, читаем сохранённый результат авторизации.
+    LaunchedEffect(running, authenticated) {
+        while (running && !authenticated) {
+            if (prefs.getBoolean("authenticated", false)) {
+                authenticated = true
+                break
+            }
+            delay(300)
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Color(0xFF38BDF8),
@@ -329,6 +341,7 @@ fun Screen(context: Context) {
                                     .putString("token", token.trim())
                                     .putString("instrument", instrument.trim())
                                     .putString("threshold", thresholdText)
+                                    .putBoolean("authenticated", false)
                                     .apply()
                                 trades = emptyList()
                                 cvd = 0L
