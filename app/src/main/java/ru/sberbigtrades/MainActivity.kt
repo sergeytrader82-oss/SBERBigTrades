@@ -83,7 +83,7 @@ private fun SplashScreen() {
         verticalArrangement = Arrangement.Center
     ) {
         Image(
-            painter = painterResource(id = R.mipmap.ic_launcher),
+            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
             contentDescription = "Логотип BigTrades",
             modifier = Modifier.size(112.dp)
         )
@@ -297,7 +297,7 @@ fun Screen(context: Context) {
                         verticalArrangement = Arrangement.Center
                     ) {
                     Image(
-                        painter = painterResource(id = R.mipmap.ic_launcher),
+                        painter = painterResource(id = R.mipmap.ic_launcher_foreground),
                         contentDescription = "Логотип BigTrades",
                         modifier = Modifier.size(100.dp)
                     )
