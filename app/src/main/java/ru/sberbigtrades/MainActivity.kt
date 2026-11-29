@@ -460,6 +460,7 @@ fun Screen(context: Context) {
             OutlinedButton(
                 onClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                        status = "Разрешите SBER BigTrades отображаться поверх других приложений, затем вернитесь и нажмите кнопку ещё раз."
                         val permissionIntent = Intent(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:" + context.packageName)
