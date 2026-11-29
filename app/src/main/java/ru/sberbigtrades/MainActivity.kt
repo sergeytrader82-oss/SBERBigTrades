@@ -1104,7 +1104,7 @@ private fun BigTradesScreen(
                 }
             }
         }
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold) }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) { Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -1198,7 +1198,7 @@ private fun JournalScreen(
 
         Button(
             onClick = onBack,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
         ) {
             Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold)
         }
