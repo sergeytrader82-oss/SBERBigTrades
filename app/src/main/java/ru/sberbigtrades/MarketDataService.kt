@@ -46,6 +46,7 @@ class MarketDataService : Service() {
         const val EXTRA_AMOUNT = "amount"
         const val EXTRA_SOURCE = "source"
         const val EXTRA_TIME = "time"
+        const val EXTRA_LOG = "log"
         const val EXTRA_DELTA = "delta"
         const val EXTRA_CVD = "cvd"
         const val EXTRA_TRADE = "trade"
@@ -125,6 +126,7 @@ class MarketDataService : Service() {
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
+                    sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName).putExtra(EXTRA_LOG, text))
                     val root = JSONObject(text)
                     val subscription = root.optJSONObject("subscribeTradesResponse")
                         ?: root.optJSONObject("result")?.optJSONObject("subscribeTradesResponse")
@@ -132,6 +134,7 @@ class MarketDataService : Service() {
                         val status = subscription.optJSONArray("tradeSubscriptions")
                             ?.optJSONObject(0)?.optString("subscriptionStatus") ?: "Статус не указан"
                         val success = status == "SUBSCRIPTION_STATUS_SUCCESS"
+                        if (success) getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", true).apply()
                         publishStatus("Статус подписки: $status", success)
                     }
                     val error = root.optJSONObject("error")
