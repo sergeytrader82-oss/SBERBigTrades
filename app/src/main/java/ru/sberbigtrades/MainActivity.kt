@@ -72,9 +72,14 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
         val httpClient = OkHttpClient.Builder()
             .callTimeout(30, TimeUnit.SECONDS)
             .build()
+        // Получаем все категории инструментов, доступные для торговли через API.
+        // INSTRUMENT_STATUS_BASE возвращает базовый список доступных для API бумаг.
         val endpoints = listOf(
             "GetShares" to "Акция",
-            "GetFutures" to "Фьючерс"
+            "GetFutures" to "Фьючерс",
+            "GetBonds" to "Облигация",
+            "GetEtfs" to "Фонд ETF",
+            "GetCurrencies" to "Валюта"
         )
         val found = mutableListOf<InstrumentOption>()
         var successfulRequests = 0
@@ -510,7 +515,7 @@ fun Screen(context: Context) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Box(modifier = Modifier.weight(1.65f)) {
+                Box(modifier = Modifier.weight(1.75f)) {
                     val selectedInstrument = instrumentOptions.firstOrNull {
                         it.id == instrument || it.figi == instrument
                     }
@@ -530,7 +535,7 @@ fun Screen(context: Context) {
                         textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp)
+                            .height(58.dp)
                             .clickable { instrumentMenuExpanded = true }
                     )
                     DropdownMenu(
@@ -602,11 +607,11 @@ fun Screen(context: Context) {
                     },
                     label = { Text("Порог, ₽", fontSize = 11.sp) },
                     singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp)
+                        .weight(0.90f)
+                        .height(58.dp)
                 )
             }
 
