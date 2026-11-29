@@ -183,10 +183,14 @@ class MarketDataService : Service() {
             delta += if (direction == "BUY") amount else -amount
             cvd += if (direction == "BUY") qty else -qty
         }
-        latestDirection = direction
-        latestPrice = price
-        latestAmount = amount
-        latestSource = source
+        // В плавающем окне сохраняем именно последнюю крупную сделку,
+        // порог берём из тех же настроек, что и в основном экране.
+        if (amount >= threshold) {
+            latestDirection = direction
+            latestPrice = price
+            latestAmount = amount
+            latestSource = source
+        }
         updateOverlay()
         val data = Intent(ACTION_UPDATE).setPackage(packageName)
             .putExtra(EXTRA_TRADE, JSONObject()
