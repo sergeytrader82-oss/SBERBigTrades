@@ -86,9 +86,12 @@ private data class InstrumentOption(
             val venue = exchange.uppercase(Locale.ROOT)
             val section = classCode.uppercase(Locale.ROOT)
             return when {
-                real.contains("MOEX") || venue.contains("MOEX") -> "MOEX"
-                real.contains("RTS") || venue.contains("SPB") || venue.contains("SPBE") -> "SPBE"
-                real.contains("OTC") || otcFlag -> "OTC"
+                real.contains("MOEX") -> "MOEX"
+                real.contains("RTS") -> "SPBE"
+                real.contains("OTC") -> "OTC"
+                venue.contains("MOEX") -> "MOEX"
+                venue.contains("SPB") || venue.contains("SPBE") -> "SPBE"
+                otcFlag -> "OTC"
                 section == "SPBRU" -> "SPBE"
                 section.startsWith("TQ") || section == "CETS" ||
                     section == "SPBFUT" || section == "SPBOPT" -> "MOEX"
