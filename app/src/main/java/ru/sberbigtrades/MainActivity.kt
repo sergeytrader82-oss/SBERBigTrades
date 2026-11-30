@@ -147,33 +147,39 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
                 .post(body)
                 .build()
 
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("$method: HTTP ${response.code}")
-                }
-                successfulRequests++
-                val json = JSONObject(response.body?.string().orEmpty())
-                val array = json.optJSONArray("instruments") ?: org.json.JSONArray()
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    val uid = item.optString("uid").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-                    val figi = item.optString("figi").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-                    val id = uid.ifBlank { figi }
-                    if (id.isBlank()) continue
-                    found.add(
-                        InstrumentOption(
-                            id = id,
-                            figi = figi,
-                            ticker = item.optString("ticker").ifBlank { item.optString("classCode") },
-                            name = item.optString("name").ifBlank { item.optString("ticker") },
-                            kind = kind,
-                            classCode = item.optString("classCode").takeIf { it != "null" }.orEmpty(),
-                            exchange = item.optString("exchange").takeIf { it != "null" }.orEmpty(),
-                            realExchange = item.optString("realExchange").takeIf { it != "null" }.orEmpty(),
-                            otcFlag = item.optBoolean("otcFlag", false)
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IOException("$method: HTTP ${response.code}")
+                    }
+                    successfulRequests++
+                    val json = JSONObject(response.body?.string().orEmpty())
+                    val array = json.optJSONArray("instruments") ?: org.json.JSONArray()
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val uid = item.optString("uid").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                        val figi = item.optString("figi").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                        val id = uid.ifBlank { figi }
+                        if (id.isBlank()) continue
+                        found.add(
+                            InstrumentOption(
+                                id = id,
+                                figi = figi,
+                                ticker = item.optString("ticker").ifBlank { item.optString("classCode") },
+                                name = item.optString("name").ifBlank { item.optString("ticker") },
+                                kind = kind,
+                                classCode = item.optString("classCode").takeIf { it != "null" }.orEmpty(),
+                                exchange = item.optString("exchange").takeIf { it != "null" }.orEmpty(),
+                                realExchange = item.optString("realExchange").takeIf { it != "null" }.orEmpty(),
+                                otcFlag = item.optBoolean("otcFlag", false)
+                            )
                         )
-                    )
+                    }
                 }
+            } catch (error: Exception) {
+                // The options-list endpoint is deprecated; its failure must not
+                // prevent loading shares, futures, bonds, funds, and currencies.
+                if (method != "Options") throw error
             }
         }
 
