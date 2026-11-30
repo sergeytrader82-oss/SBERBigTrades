@@ -75,7 +75,7 @@ private data class InstrumentOption(
 }
 
 private fun normalizeApiToken(value: String): String =
-    value.filterNot { it == '\\r' || it == '\\n' }.trim()
+    value.filterNot { it == '\r' || it == '\n' }.trim()
 
 private suspend fun loadAvailableInstruments(token: String): List<InstrumentOption> =
     withContext(Dispatchers.IO) {
