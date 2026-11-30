@@ -227,7 +227,7 @@ class MarketDataService : Service() {
         }
         val data = Intent(ACTION_UPDATE).setPackage(packageName)
             .putExtra(EXTRA_TRADE, JSONObject()
-                .put("id", "$time-$price-$lots-$direction")
+                .put("id", java.util.UUID.randomUUID().toString())
                 .put("time", time).put("direction", direction).put("price", price)
                 .put("qty", qty).put("amount", amount).put("source", source).toString())
             .putExtra(EXTRA_DELTA, delta).putExtra(EXTRA_CVD, cvd)
