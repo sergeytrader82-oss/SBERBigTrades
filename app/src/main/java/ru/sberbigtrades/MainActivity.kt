@@ -1258,3 +1258,28 @@ private fun JournalScreen(
         }
     }
 }
+
+
+@Composable
+private fun ErrorLogScreen(
+    logText: String,
+    onBack: () -> Unit,
+    onCopy: () -> Unit,
+    onClear: () -> Unit,
+    onShare: () -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("ЖУРНАЛ ОШИБОК", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = onCopy, modifier = Modifier.weight(1f)) { Text("КОПИРОВАТЬ", fontSize = 10.sp) }
+            OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) { Text("ПОДЕЛИТЬСЯ", fontSize = 10.sp) }
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(0.8f)) { Text("ОЧИСТИТЬ", fontSize = 10.sp) }
+        }
+        Text("Файл хранится внутри приложения. API-ключи в журнал не записываются.", color = Color.LightGray, fontSize = 11.sp)
+        Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B1118)).padding(10.dp)) {
+            if (logText.isBlank()) Text("Журнал пока пуст. События диагностики будут записываться автоматически.", color = Color.Gray)
+            else Text(logText, color = Color(0xFFFFD166), fontSize = 11.sp, modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(bottom = 29.dp)) { Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold) }
+    }
+}
