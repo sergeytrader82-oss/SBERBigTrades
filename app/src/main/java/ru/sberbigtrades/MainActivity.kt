@@ -1159,9 +1159,10 @@ fun Screen(context: Context) {
                         "SELL" -> red
                         else -> Color.LightGray
                     }
+                    val isLargeTrade = t.amount > 500_000.0
                     val detailsBackground = when (t.direction) {
-                        "BUY" -> Color(0x2635D07F)
-                        "SELL" -> Color(0x26FF647C)
+                        "BUY" -> if (isLargeTrade) Color(0xFF123D2D) else Color(0xFF1D4938)
+                        "SELL" -> if (isLargeTrade) Color(0xFF351820) else Color(0xFF4A2A32)
                         else -> Color(0xFF26313D)
                     }
 
