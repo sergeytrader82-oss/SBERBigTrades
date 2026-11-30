@@ -1099,11 +1099,11 @@ fun Screen(context: Context) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
-                    Text(if (analysisSource == "TRADE_SOURCE_DEALER") "Покупки OTC" else "Покупки биржа", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Покупки", color = Color.LightGray, fontSize = 12.sp)
                     Text(String.format(Locale.US, "%,.0f ₽", buyTurnover), color = green, fontWeight = FontWeight.Bold)
                 }
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-                    Text(if (analysisSource == "TRADE_SOURCE_DEALER") "Продажи OTC" else "Продажи биржа", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
                     Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
                 }
             }
