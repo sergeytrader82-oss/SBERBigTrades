@@ -39,6 +39,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -974,10 +975,10 @@ fun Screen(context: Context) {
                 state = tradesListState,
                 modifier = Modifier.weight(1f)
             ) {
-                items(
+                itemsIndexed(
                     items = visibleTrades,
-                    key = { it.id }
-                ) { t ->
+                    key = { index, trade -> "${trade.id}-$index" }
+                ) { _, t ->
 
                     val multiplier =
                         if (threshold > 0) {
@@ -1196,7 +1197,7 @@ private fun BigTradesScreen(
             if (visibleTrades.isEmpty()) {
                 item { Text("Крупных сделок пока нет. Новые сделки появятся здесь автоматически.", color = Color.Gray, fontSize = 13.sp) }
             }
-            items(visibleTrades, key = { it.id }) { trade ->
+            itemsIndexed(visibleTrades, key = { index, trade -> "${trade.id}-$index" }) { _, trade ->
                 val isBuy = trade.direction == "BUY"
                 Row(Modifier.fillMaxWidth().background(panel).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
