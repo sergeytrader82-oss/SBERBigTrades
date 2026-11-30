@@ -88,10 +88,10 @@ private data class InstrumentOption(
             return when {
                 real.contains("MOEX") -> "MOEX"
                 real.contains("RTS") -> "SPBE"
-                real.contains("OTC") -> "OTC"
-                venue.contains("MOEX") -> "MOEX"
+                real.contains("OTC") -> "OTHER"
+                venue.contains("MOEX") || venue.contains("FORTS") -> "MOEX"
                 venue.contains("SPB") || venue.contains("SPBE") -> "SPBE"
-                otcFlag -> "OTC"
+                otcFlag -> "OTHER"
                 section == "SPBRU" -> "SPBE"
                 section.startsWith("TQ") || section == "CETS" ||
                     section == "SPBFUT" || section == "SPBOPT" -> "MOEX"
@@ -100,7 +100,15 @@ private data class InstrumentOption(
         }
 
     val sectionName: String
-        get() = classCode.ifBlank { kind }
+        get() = when (kind.lowercase(Locale.ROOT)) {
+            "акция" -> "Акции"
+            "фьючерс" -> "Фьючерсы"
+            "облигация" -> "Облигации"
+            "фонд etf" -> "Фонды"
+            "валюта" -> "Валюты"
+            "опцион" -> "Опционы"
+            else -> "Прочее"
+        }
 }
 
 private fun normalizeApiToken(value: String): String =
@@ -119,7 +127,10 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
             "Futures" to "Фьючерс",
             "Bonds" to "Облигация",
             "Etfs" to "Фонд ETF",
-            "Currencies" to "Валюта"
+            "Currencies" to "Валюта",
+            // T-Invest marks the Options list endpoint as deprecated,
+            // but it remains available in the public API.
+            "Options" to "Опцион"
         )
         val found = mutableListOf<InstrumentOption>()
         var successfulRequests = 0
@@ -188,16 +199,17 @@ private fun InstrumentPickerDialog(
     val exchangeNames = mapOf(
         "MOEX" to "Московская биржа",
         "SPBE" to "Санкт-Петербургская биржа",
-        "OTC" to "Внебиржевой рынок",
-        "OTHER" to "Другие площадки"
+        "OTHER" to "Другие площадки и OTC"
     )
-    val exchangeOrder = listOf("MOEX", "SPBE", "OTC", "OTHER")
+    val exchangeOrder = listOf("MOEX", "SPBE", "OTHER")
     val exchangeGroups = instruments.groupBy { it.exchangeGroup }
-    val availableExchanges = exchangeOrder.filter { !exchangeGroups[it].isNullOrEmpty() }
+    // Показываем все три площадки даже тогда, когда в одной из них пока нет бумаг.
+    val availableExchanges = exchangeOrder
+    val sectionOrder = listOf("Акции", "Фьючерсы", "Облигации", "Фонды", "Валюты", "Опционы")
     val sections = selectedExchange?.let { exchange ->
-        instruments.filter { it.exchangeGroup == exchange }
+        val grouped = instruments.filter { it.exchangeGroup == exchange }
             .groupBy { it.sectionName }
-            .toSortedMap()
+        sectionOrder.associateWith { grouped[it].orEmpty() }
     }.orEmpty()
     val visibleInstruments = instruments.filter { option ->
         option.exchangeGroup == selectedExchange &&
@@ -335,7 +347,7 @@ private fun InstrumentPickerDialog(
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(section, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                            Text("Торговая секция", color = Color.LightGray, fontSize = 11.sp)
+                                            Text("Категория инструмента", color = Color.LightGray, fontSize = 11.sp)
                                         }
                                         Text("$count  ›", color = Color(0xFF35D07F), fontSize = 13.sp)
                                     }
@@ -396,7 +408,7 @@ private fun InstrumentPickerDialog(
                             if (visibleInstruments.isEmpty()) {
                                 item {
                                     Text(
-                                        "По этому запросу ничего не найдено",
+                                        "В этой категории нет доступных инструментов или совпадений по запросу",
                                         color = Color.LightGray,
                                         modifier = Modifier.padding(16.dp)
                                     )
