@@ -19,6 +19,14 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal fun automaticAnalysisSource(): String {
+    val day = LocalDate.now(ZoneId.of("Europe/Moscow")).dayOfWeek
+    return if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) "TRADE_SOURCE_DEALER" else "TRADE_SOURCE_EXCHANGE"
+}
 
 class MarketDataService : Service() {
     companion object {
@@ -220,7 +228,14 @@ class MarketDataService : Service() {
         val amount = price * qty
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val threshold = prefs.getString("threshold", "500000")?.toDoubleOrNull() ?: 500000.0
-        val selectedSource = prefs.getString("analysisSource", "TRADE_SOURCE_EXCHANGE")
+        val selectedSource = automaticAnalysisSource()
+        val previousSource = prefs.getString("analysisSource", "")
+        if (previousSource != selectedSource) {
+            delta = 0.0
+            cvd = 0L
+            prefs.edit().putString("analysisSource", selectedSource).apply()
+            DiagnosticLogger.log(this, "SERVICE", "Automatic analysis source switched to $selectedSource")
+        }
         if (source == selectedSource) {
             delta += if (direction == "BUY") amount else -amount
             cvd += if (direction == "BUY") qty else -qty
