@@ -96,7 +96,7 @@ class MarketDataService : Service() {
     private fun connect() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val rawToken = prefs.getString("token", "").orEmpty()
-        val token = rawToken.filterNot { it == '\r' || it == '\n' }.trim()
+        val token = rawToken.filterNot { it.isWhitespace() }
         DiagnosticLogger.log(this, "AUTH", "Service loading token; present=" + token.isNotBlank())
         if (token != rawToken) prefs.edit().putString("token", token).apply()
         val instrument = prefs.getString("instrument", "BBG004730N88").orEmpty()
@@ -149,6 +149,11 @@ class MarketDataService : Service() {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Failure; HTTP=" + response?.code, t)
                 socket = null
+                if (response?.code == 401 || response?.code == 403) {
+                    getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", false).apply()
+                    publishStatus("Ошибка авторизации API: HTTP ${response.code}")
+                    return
+                }
                 publishStatus("Соединение потеряно: ${t.message ?: "нет соединения"}")
                 scheduleReconnect()
             }
