@@ -111,6 +111,10 @@ class MarketDataService : Service() {
                 .addHeader("Web-Socket-Protocol", "json").build()
             socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (socket !== webSocket) {
+                    webSocket.cancel()
+                    return
+                }
                 reconnectAttempts = 0
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Socket opened; HTTP=" + response.code)
                 val subscribe = JSONObject()
@@ -153,6 +157,7 @@ class MarketDataService : Service() {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Failure; HTTP=" + response?.code, t)
+                if (socket !== webSocket) return
                 socket = null
                 if (response?.code == 401 || response?.code == 403) {
                     getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", false).apply()
@@ -165,6 +170,7 @@ class MarketDataService : Service() {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Closed code=" + code + " reason=" + reason)
+                if (socket !== webSocket) return
                 socket = null
                 if (code == 1000 && reason == "Остановлено пользователем") return
                 publishStatus("Соединение закрыто: $reason")
