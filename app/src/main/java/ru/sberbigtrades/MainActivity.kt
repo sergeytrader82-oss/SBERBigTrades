@@ -590,6 +590,7 @@ fun Screen(context: Context) {
 
     var buyTurnover by remember { mutableDoubleStateOf(0.0) }
     var sellTurnover by remember { mutableDoubleStateOf(0.0) }
+    var currentPrice by remember { mutableDoubleStateOf(0.0) }
 
     var analysisSource by remember {
         mutableStateOf(automaticAnalysisSource())
@@ -645,6 +646,7 @@ fun Screen(context: Context) {
                             sellTurnover = 0.0
                         }
                         trades = (listOf(trade) + trades).take(50)
+                        currentPrice = trade.price
                         if (trade.source == automaticSource) {
                             if (trade.direction == "BUY") buyTurnover += trade.amount
                             if (trade.direction == "SELL") sellTurnover += trade.amount
@@ -986,6 +988,7 @@ fun Screen(context: Context) {
                                 instrument = option.id
                                 prefs.edit().putString("instrument", option.id).apply()
                                 trades = emptyList()
+                                currentPrice = 0.0
                                 cvd = 0L
                                 deltaRub = 0.0
                                 buyTurnover = 0.0
@@ -1018,6 +1021,30 @@ fun Screen(context: Context) {
                         .weight(0.90f)
                         .height(58.dp)
                 )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(panel)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("ТЕКУЩАЯ ЦЕНА", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (currentPrice > 0.0) {
+                            String.format(Locale.US, "%,.6f", currentPrice).trimEnd('0').trimEnd('.') + " ₽"
+                        } else "Ожидание первой сделки…",
+                        color = if (currentPrice > 0.0) Color.White else Color.Gray,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text("ПОСЛЕДНЯЯ СДЕЛКА", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(Modifier.height(8.dp))
