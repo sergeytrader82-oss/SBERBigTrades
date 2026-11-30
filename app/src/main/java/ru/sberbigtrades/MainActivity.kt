@@ -413,6 +413,7 @@ fun Screen(context: Context) {
                 intent.getStringExtra(MarketDataService.EXTRA_STATUS)?.let {
                     status = it
                     if (it.startsWith("Ошибка") || it.startsWith("Соединение закрыто")) running = false
+                    else if (it.startsWith("Повторное подключение") || it.startsWith("Соединение установлено")) running = true
                 }
                 intent.getStringExtra(MarketDataService.EXTRA_LOG)?.let { rawLog ->
                     messageLog = (messageLog + rawLog).takeLast(50)
@@ -522,7 +523,6 @@ fun Screen(context: Context) {
         ) {
 
             if (!authenticated && !running) {
-                DiagnosticLogger.log(context, "AUTH", "Auth screen shown; stored token present=" + prefs.getString("token", "").orEmpty().isNotBlank())
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier.fillMaxWidth().align(Alignment.Center),
