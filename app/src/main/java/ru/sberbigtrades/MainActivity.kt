@@ -1064,7 +1064,7 @@ fun Screen(context: Context) {
                     modifier = Modifier.weight(1f).clickable { showErrorLog = true }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    androidx.compose.material3.Icon(Icons.Default.Warning, contentDescription = "Журнал ошибок", tint = Color(0xFFFF647C), modifier = Modifier.size(28.dp))
+                    Text("⚠", color = Color(0xFFFF647C), fontSize = 28.sp)
                     Text("ЖУРНАЛ ОШИБОК", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
