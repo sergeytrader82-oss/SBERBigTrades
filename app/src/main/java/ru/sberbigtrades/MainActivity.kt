@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Build
 import androidx.core.content.ContextCompat
 import android.content.Context
@@ -229,6 +232,8 @@ private val mainHandler = Handler(Looper.getMainLooper())
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DiagnosticLogger.install(this)
+        DiagnosticLogger.log(this, "APP", "Activity onCreate; savedState=" + (savedInstanceState != null))
         setContent {
             var showSplash by remember { mutableStateOf(true) }
             LaunchedEffect(Unit) {
@@ -364,6 +369,7 @@ fun Screen(context: Context) {
 
     var messageLog by remember { mutableStateOf(listOf<String>()) }
     var showJournal by remember { mutableStateOf(false) }
+    var showErrorLog by remember { mutableStateOf(false) }
     var showBigTrades by remember { mutableStateOf(false) }
 
     var running by remember {
@@ -493,6 +499,7 @@ fun Screen(context: Context) {
         ) {
 
             if (!authenticated) {
+                DiagnosticLogger.log(context, "AUTH", "Auth screen shown; stored token present=" + prefs.getString("token", "").orEmpty().isNotBlank())
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier.fillMaxWidth().align(Alignment.Center),
@@ -528,6 +535,7 @@ fun Screen(context: Context) {
                             } else if (instrument.isBlank()) {
                                 status = "Не указан инструмент"
                             } else {
+                                DiagnosticLogger.log(context, "AUTH", "Login attempt; token saved (redacted)")
                                 prefs.edit()
                                     .putString("token", token.trim())
                                     .putString("instrument", instrument.trim())
@@ -618,7 +626,26 @@ fun Screen(context: Context) {
                     }
                 }
 
-                if (showJournal) {
+                if (showErrorLog) {
+                    ErrorLogScreen(
+                        logText = DiagnosticLogger.read(context),
+                        onBack = { showErrorLog = false },
+                        onCopy = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("BigTrades error log", DiagnosticLogger.read(context)))
+                            Toast.makeText(context, "Журнал ошибок скопирован", Toast.LENGTH_SHORT).show()
+                        },
+                        onClear = { DiagnosticLogger.clear(context); Toast.makeText(context, "Файл журнала очищен", Toast.LENGTH_SHORT).show() },
+                        onShare = {
+                            try {
+                                val file = DiagnosticLogger.file(context)
+                                val uri = FileProvider.getUriForFile(context, context.packageName + ".diagnostics", file)
+                                val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(Intent.createChooser(share, "Отправить журнал ошибок"))
+                            } catch (e: Exception) { DiagnosticLogger.log(context, "FILE", "Share failed: " + e.javaClass.simpleName + ": " + e.message) }
+                        }
+                    )
+                } else if (showJournal) {
                     JournalScreen(
                         status = status,
                         running = running,
@@ -1027,19 +1054,18 @@ fun Screen(context: Context) {
                     )
                 }
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { showJournal = true }
-                        .padding(vertical = 4.dp),
+                    modifier = Modifier.weight(1f).clickable { showJournal = true }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     JournalIcon()
-                    Text(
-                        "ЖУРНАЛ WebSocket",
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("ЖУРНАЛ WebSocket", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(
+                    modifier = Modifier.weight(1f).clickable { showErrorLog = true }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    androidx.compose.material3.Icon(Icons.Default.Warning, contentDescription = "Журнал ошибок", tint = Color(0xFFFF647C), modifier = Modifier.size(28.dp))
+                    Text("ЖУРНАЛ ОШИБОК", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
                 }
