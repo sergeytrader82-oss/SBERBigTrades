@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -69,10 +71,33 @@ private data class InstrumentOption(
     val figi: String,
     val ticker: String,
     val name: String,
-    val kind: String
+    val kind: String,
+    val classCode: String,
+    val exchange: String,
+    val realExchange: String,
+    val otcFlag: Boolean
 ) {
     val displayName: String
         get() = "$ticker — $name"
+
+    val exchangeGroup: String
+        get() {
+            val real = realExchange.uppercase(Locale.ROOT)
+            val venue = exchange.uppercase(Locale.ROOT)
+            val section = classCode.uppercase(Locale.ROOT)
+            return when {
+                real.contains("MOEX") || venue.contains("MOEX") -> "MOEX"
+                real.contains("RTS") || venue.contains("SPB") || venue.contains("SPBE") -> "SPBE"
+                real.contains("OTC") || otcFlag -> "OTC"
+                section == "SPBRU" -> "SPBE"
+                section.startsWith("TQ") || section == "CETS" ||
+                    section == "SPBFUT" || section == "SPBOPT" -> "MOEX"
+                else -> "OTHER"
+            }
+        }
+
+    val sectionName: String
+        get() = classCode.ifBlank { kind }
 }
 
 private fun normalizeApiToken(value: String): String =
@@ -127,7 +152,11 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
                             figi = figi,
                             ticker = item.optString("ticker").ifBlank { item.optString("classCode") },
                             name = item.optString("name").ifBlank { item.optString("ticker") },
-                            kind = kind
+                            kind = kind,
+                            classCode = item.optString("classCode").takeIf { it != "null" }.orEmpty(),
+                            exchange = item.optString("exchange").takeIf { it != "null" }.orEmpty(),
+                            realExchange = item.optString("realExchange").takeIf { it != "null" }.orEmpty(),
+                            otcFlag = item.optBoolean("otcFlag", false)
                         )
                     )
                 }
@@ -139,6 +168,244 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
             .sortedWith(compareBy<InstrumentOption> { it.kind }.thenBy { it.ticker })
     }
 
+
+@Composable
+private fun InstrumentPickerDialog(
+    instruments: List<InstrumentOption>,
+    loading: Boolean,
+    error: String,
+    selectedInstrumentId: String,
+    onDismiss: () -> Unit,
+    onSelect: (InstrumentOption) -> Unit
+) {
+    var selectedExchange by remember { mutableStateOf<String?>(null) }
+    var selectedSection by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val exchangeNames = mapOf(
+        "MOEX" to "Московская биржа",
+        "SPBE" to "Санкт-Петербургская биржа",
+        "OTC" to "Внебиржевой рынок",
+        "OTHER" to "Другие площадки"
+    )
+    val exchangeOrder = listOf("MOEX", "SPBE", "OTC", "OTHER")
+    val exchangeGroups = instruments.groupBy { it.exchangeGroup }
+    val availableExchanges = exchangeOrder.filter { !exchangeGroups[it].isNullOrEmpty() }
+    val sections = selectedExchange?.let { exchange ->
+        instruments.filter { it.exchangeGroup == exchange }
+            .groupBy { it.sectionName }
+            .toSortedMap()
+    }.orEmpty()
+    val visibleInstruments = instruments.filter { option ->
+        option.exchangeGroup == selectedExchange &&
+            option.sectionName == selectedSection &&
+            (searchQuery.isBlank() ||
+                option.ticker.contains(searchQuery.trim(), ignoreCase = true) ||
+                option.name.contains(searchQuery.trim(), ignoreCase = true))
+    }.sortedWith(compareBy<InstrumentOption> { it.ticker }.thenBy { it.name })
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            shape = MaterialTheme.shapes.large,
+            color = Color(0xFF151E28)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "ВЫБОР ИНСТРУМЕНТА",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            when {
+                                selectedExchange == null -> "1. Выберите биржу"
+                                selectedSection == null ->
+                                    "2. ${exchangeNames[selectedExchange] ?: selectedExchange} · торговая секция"
+                                else ->
+                                    "3. ${selectedExchange} / ${selectedSection}"
+                            },
+                            color = Color.LightGray,
+                            fontSize = 11.sp
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("ЗАКРЫТЬ", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                    }
+                }
+
+                if (selectedExchange != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        TextButton(
+                            onClick = {
+                                if (selectedSection != null) {
+                                    selectedSection = null
+                                    searchQuery = ""
+                                } else {
+                                    selectedExchange = null
+                                }
+                            }
+                        ) {
+                            Text("‹ НАЗАД", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                when {
+                    loading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Color(0xFF35D07F))
+                        }
+                    }
+                    instruments.isEmpty() -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                error.ifBlank { "Список инструментов пуст" },
+                                color = Color.LightGray
+                            )
+                        }
+                    }
+                    selectedExchange == null -> {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(availableExchanges) { exchange ->
+                                val count = exchangeGroups[exchange]?.size ?: 0
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedExchange = exchange
+                                    },
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF202C39))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(exchange, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                            Text(exchangeNames[exchange] ?: exchange, color = Color.LightGray, fontSize = 12.sp)
+                                        }
+                                        Text("$count инструментов  ›", color = Color(0xFF35D07F), fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    selectedSection == null -> {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(sections.keys.toList()) { section ->
+                                val count = sections[section]?.size ?: 0
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedSection = section
+                                        searchQuery = ""
+                                    },
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF202C39))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(section, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                            Text("Торговая секция", color = Color.LightGray, fontSize = 11.sp)
+                                        }
+                                        Text("$count  ›", color = Color(0xFF35D07F), fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Поиск по тикеру или названию") },
+                            leadingIcon = { Text("⌕", color = Color.LightGray, fontSize = 20.sp) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    TextButton(onClick = { searchQuery = "" }) { Text("СБРОСИТЬ") }
+                                }
+                            }
+                        )
+                        Text(
+                            "Найдено: ${visibleInstruments.size}",
+                            color = Color.LightGray,
+                            fontSize = 11.sp
+                        )
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(visibleInstruments, key = { it.id }) { option ->
+                                val isSelected = option.id == selectedInstrumentId
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelect(option) }
+                                        .background(
+                                            if (isSelected) Color(0xFF263D35) else Color(0xFF202C39),
+                                            MaterialTheme.shapes.medium
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(option.displayName, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                                        Text(
+                                            option.kind + if (option.figi.isNotBlank()) " · ${option.figi}" else "",
+                                            color = Color.LightGray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Text("ВЫБРАН", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            if (visibleInstruments.isEmpty()) {
+                                item {
+                                    Text(
+                                        "По этому запросу ничего не найдено",
+                                        color = Color.LightGray,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 private const val SBER_LOT_SIZE = 10L
 
@@ -763,72 +1030,42 @@ fun Screen(context: Context) {
                             .fillMaxWidth()
                             .height(58.dp)
                     )
-                    // Отдельный прозрачный слой перехватывает касание над всем полем.
-                    // Сам OutlinedTextField больше не отвечает за открытие меню.
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .clickable { instrumentMenuExpanded = true }
                     )
-                    DropdownMenu(
-                        expanded = instrumentMenuExpanded,
-                        onDismissRequest = { instrumentMenuExpanded = false },
-                        modifier = Modifier.heightIn(max = 360.dp)
-                    ) {
-                        when {
-                            instrumentsLoading -> DropdownMenuItem(
-                                text = { Text("Загрузка инструментов…") },
-                                onClick = {},
-                                enabled = false
-                            )
-                            instrumentOptions.isEmpty() -> DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        instrumentsError.ifBlank { "Список инструментов пуст" },
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis
+                }
+
+                if (instrumentMenuExpanded) {
+                    InstrumentPickerDialog(
+                        instruments = instrumentOptions,
+                        loading = instrumentsLoading,
+                        error = instrumentsError,
+                        selectedInstrumentId = instrument,
+                        onDismiss = { instrumentMenuExpanded = false },
+                        onSelect = { option ->
+                            instrumentMenuExpanded = false
+                            if (instrument != option.id) {
+                                instrument = option.id
+                                prefs.edit().putString("instrument", option.id).apply()
+                                trades = emptyList()
+                                cvd = 0L
+                                deltaRub = 0.0
+                                buyTurnover = 0.0
+                                sellTurnover = 0.0
+                                if (running) {
+                                    status = "Переключение на ${option.ticker}…"
+                                    context.startService(
+                                        Intent(context, MarketDataService::class.java)
+                                            .setAction(MarketDataService.ACTION_RESTART)
                                     )
-                                },
-                                onClick = {},
-                                enabled = false
-                            )
-                            else -> instrumentOptions.forEach { option ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(option.displayName, fontWeight = FontWeight.Medium)
-                                            Text(
-                                                option.kind + if (option.figi.isNotBlank()) " · ${option.figi}" else "",
-                                                color = Color.LightGray,
-                                                fontSize = 11.sp
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        instrumentMenuExpanded = false
-                                        if (instrument != option.id) {
-                                            instrument = option.id
-                                            prefs.edit().putString("instrument", option.id).apply()
-                                            trades = emptyList()
-                                            cvd = 0L
-                                            deltaRub = 0.0
-                                            buyTurnover = 0.0
-                                            sellTurnover = 0.0
-                                            if (running) {
-                                                status = "Переключение на ${option.ticker}…"
-                                                context.startService(
-                                                    Intent(context, MarketDataService::class.java)
-                                                        .setAction(MarketDataService.ACTION_RESTART)
-                                                )
-                                            } else {
-                                                status = "Выбран инструмент ${option.ticker}"
-                                            }
-                                        }
-                                    }
-                                )
+                                } else {
+                                    status = "Выбран инструмент ${option.ticker}"
+                                }
                             }
                         }
-                    }
+                    )
                 }
 
                 OutlinedTextField(
