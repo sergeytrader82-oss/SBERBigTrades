@@ -96,7 +96,7 @@ class MarketDataService : Service() {
     private fun connect() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val rawToken = prefs.getString("token", "").orEmpty()
-        val token = rawToken.filterNot { it == '\\r' || it == '\\n' }.trim()
+        val token = rawToken.filterNot { it == '\r' || it == '\n' }.trim()
         DiagnosticLogger.log(this, "AUTH", "Service loading token; present=" + token.isNotBlank())
         if (token != rawToken) prefs.edit().putString("token", token).apply()
         val instrument = prefs.getString("instrument", "BBG004730N88").orEmpty()
