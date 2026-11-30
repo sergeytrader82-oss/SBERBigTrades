@@ -257,7 +257,7 @@ private fun InstrumentPickerDialog(
                             when {
                                 selectedExchange == null -> "1. Выберите биржу"
                                 selectedSection == null ->
-                                    "2. ${exchangeNames[selectedExchange] ?: selectedExchange} · торговая секция"
+                                    "2. ${exchangeNames[selectedExchange] ?: selectedExchange} · выберите категорию"
                                 else ->
                                     "3. ${selectedExchange} / ${selectedSection}"
                             },
