@@ -74,8 +74,12 @@ private data class InstrumentOption(
         get() = "$ticker — $name"
 }
 
+private fun normalizeApiToken(value: String): String =
+    value.filterNot { it == '\\r' || it == '\\n' }.trim()
+
 private suspend fun loadAvailableInstruments(token: String): List<InstrumentOption> =
     withContext(Dispatchers.IO) {
+        val safeToken = normalizeApiToken(token)
         val httpClient = OkHttpClient.Builder()
             .callTimeout(30, TimeUnit.SECONDS)
             .build()
@@ -98,7 +102,7 @@ private suspend fun loadAvailableInstruments(token: String): List<InstrumentOpti
                 .toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder()
                 .url("https://invest-public-api.tbank.ru/rest/tinkoff.public.invest.api.contract.v1.InstrumentsService/$method")
-                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Authorization", "Bearer $safeToken")
                 .addHeader("Content-Type", "application/json")
                 .post(body)
                 .build()
@@ -326,9 +330,7 @@ fun Screen(context: Context) {
     var tokenVisible by remember { mutableStateOf(false) }
 
     var token by remember {
-        mutableStateOf(
-            prefs.getString("token", "") ?: ""
-        )
+        mutableStateOf(normalizeApiToken(prefs.getString("token", "").orEmpty()))
     }
 
     var instrument by remember {
@@ -455,6 +457,26 @@ fun Screen(context: Context) {
         onDispose { context.unregisterReceiver(receiver) }
     }
 
+    // Восстанавливаем сохранённую сессию после перезапуска процесса приложения.
+    // Секрет не выводится в журнал и не передаётся в диагностические сообщения.
+    LaunchedEffect(Unit) {
+        val savedToken = normalizeApiToken(prefs.getString("token", "").orEmpty())
+        if (savedToken.isNotBlank()) {
+            token = savedToken
+            if (savedToken != prefs.getString("token", "").orEmpty()) {
+                prefs.edit().putString("token", savedToken).apply()
+            }
+            running = true
+            status = "Восстановление соединения с T-Invest…"
+            val serviceIntent = Intent(context, MarketDataService::class.java)
+                .setAction(MarketDataService.ACTION_START)
+            ContextCompat.startForegroundService(context, serviceIntent)
+        } else {
+            authenticated = false
+            running = false
+        }
+    }
+
     // Подстраховка перехода на главный экран: если успешный broadcast
     // от сервиса не дошёл до Activity, читаем сохранённый результат авторизации.
     LaunchedEffect(running, authenticated) {
@@ -499,7 +521,7 @@ fun Screen(context: Context) {
                 .padding(16.dp)
         ) {
 
-            if (!authenticated) {
+            if (!authenticated && !running) {
                 DiagnosticLogger.log(context, "AUTH", "Auth screen shown; stored token present=" + prefs.getString("token", "").orEmpty().isNotBlank())
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
@@ -531,14 +553,16 @@ fun Screen(context: Context) {
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = {
-                            if (token.isBlank()) {
+                            val cleanToken = normalizeApiToken(token)
+                            if (cleanToken.isBlank()) {
                                 status = "Введите API-ключ T-Invest"
                             } else if (instrument.isBlank()) {
                                 status = "Не указан инструмент"
                             } else {
+                                token = cleanToken
                                 DiagnosticLogger.log(context, "AUTH", "Login attempt; token saved (redacted)")
                                 prefs.edit()
-                                    .putString("token", token.trim())
+                                    .putString("token", cleanToken)
                                     .putString("instrument", instrument.trim())
                                     .putString("threshold", thresholdText)
                                     .putBoolean("authenticated", false)
@@ -578,6 +602,34 @@ fun Screen(context: Context) {
                             color = Color.Gray,
                             fontSize = 11.sp
                         )
+                    }
+                }
+            } else if (!authenticated) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+                        contentDescription = "Логотип BigTrades",
+                        modifier = Modifier.size(100.dp)
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Text("BigTrades", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    CircularProgressIndicator(color = Color(0xFF35D07F))
+                    Spacer(Modifier.height(18.dp))
+                    Text("ПОДКЛЮЧЕНИЕ К T-INVEST", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(status, color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
+                    Spacer(Modifier.height(24.dp))
+                    OutlinedButton(onClick = {
+                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
+                        running = false
+                        authenticated = false
+                        status = "Введите или проверьте API-ключ T-Invest"
+                    }) {
+                        Text("ИЗМЕНИТЬ API-КЛЮЧ")
                     }
                 }
             } else {
