@@ -50,10 +50,12 @@ class MarketDataService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DiagnosticLogger.log(this, "SERVICE", "MarketDataService created")
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DiagnosticLogger.log(this, "SERVICE", "onStartCommand action=" + intent?.action + " startId=" + startId)
         when (intent?.action) {
             ACTION_STOP -> {
                 stopStream()
@@ -84,6 +86,7 @@ class MarketDataService : Service() {
     private fun connect() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val token = prefs.getString("token", "").orEmpty()
+        DiagnosticLogger.log(this, "AUTH", "Service loading token; present=" + token.isNotBlank())
         val instrument = prefs.getString("instrument", "BBG004730N88").orEmpty()
         if (token.isBlank() || instrument.isBlank()) {
             publishStatus("Не указан API-ключ или инструмент")
@@ -95,6 +98,7 @@ class MarketDataService : Service() {
             .addHeader("Web-Socket-Protocol", "json").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Socket opened; HTTP=" + response.code)
                 val subscribe = JSONObject()
                     .put("subscribeTradesRequest", JSONObject()
                         .put("subscriptionAction", "SUBSCRIPTION_ACTION_SUBSCRIBE")
@@ -129,11 +133,13 @@ class MarketDataService : Service() {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Failure; HTTP=" + response?.code, t)
                 socket = null
                 publishStatus("Ошибка WebSocket: ${t.message ?: "нет соединения"}")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Closed code=" + code + " reason=" + reason)
                 socket = null
                 publishStatus("Соединение закрыто: $reason")
             }
@@ -214,6 +220,7 @@ class MarketDataService : Service() {
     }
 
     override fun onDestroy() {
+        DiagnosticLogger.log(this, "SERVICE", "MarketDataService destroyed")
         stopStream()
         super.onDestroy()
     }
