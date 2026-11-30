@@ -591,15 +591,12 @@ fun Screen(context: Context) {
     var buyTurnover by remember { mutableDoubleStateOf(0.0) }
     var sellTurnover by remember { mutableDoubleStateOf(0.0) }
 
-    var tradeFilter by remember {
-        mutableStateOf("Все сделки")
+    var analysisSource by remember {
+        mutableStateOf(automaticAnalysisSource())
     }
 
-    var analysisSource by remember {
-        mutableStateOf(
-            prefs.getString("analysisSource", "TRADE_SOURCE_EXCHANGE")
-                ?: "TRADE_SOURCE_EXCHANGE"
-        )
+    LaunchedEffect(Unit) {
+        prefs.edit().putString("analysisSource", analysisSource).apply()
     }
 
     val dark = Color(0xFF10151C)
@@ -640,8 +637,15 @@ fun Screen(context: Context) {
                             amount = obj.optDouble("amount"),
                             source = obj.optString("source")
                         )
+                        val automaticSource = automaticAnalysisSource()
+                        if (analysisSource != automaticSource) {
+                            analysisSource = automaticSource
+                            prefs.edit().putString("analysisSource", automaticSource).apply()
+                            buyTurnover = 0.0
+                            sellTurnover = 0.0
+                        }
                         trades = (listOf(trade) + trades).take(50)
-                        if (trade.source == analysisSource) {
+                        if (trade.source == automaticSource) {
                             if (trade.direction == "BUY") buyTurnover += trade.amount
                             if (trade.direction == "SELL") sellTurnover += trade.amount
                         }
@@ -930,7 +934,6 @@ fun Screen(context: Context) {
                         cvd = cvd,
                         buyTurnover = buyTurnover,
                         sellTurnover = sellTurnover,
-                        analysisSource = analysisSource,
                         onBack = { showBigTrades = false }
                     )
                 } else {
@@ -1078,33 +1081,12 @@ fun Screen(context: Context) {
                 }
             }
 
-            Text("Источник для анализа Delta / CVD / оборота", color = Color.White, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        analysisSource = "TRADE_SOURCE_EXCHANGE"
-                        prefs.edit().putString("analysisSource", analysisSource).apply()
-                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_RESET_ANALYSIS))
-                        deltaRub = 0.0
-                        cvd = 0L
-                        buyTurnover = 0.0
-                        sellTurnover = 0.0
-                    },
-                    enabled = analysisSource != "TRADE_SOURCE_EXCHANGE"
-                ) { Text("EXCHANGE") }
-                OutlinedButton(
-                    onClick = {
-                        analysisSource = "TRADE_SOURCE_DEALER"
-                        prefs.edit().putString("analysisSource", analysisSource).apply()
-                        deltaRub = 0.0
-                        cvd = 0L
-                        buyTurnover = 0.0
-                        sellTurnover = 0.0
-                    },
-                    enabled = analysisSource != "TRADE_SOURCE_DEALER"
-                ) { Text("DEALER") }
-            }
-            Text("Показатели накапливаются только по выбранному источнику. При смене источника расчёты обнуляются.", color = Color.LightGray, fontSize = 11.sp)
+            Text(
+                if (analysisSource == "TRADE_SOURCE_DEALER") "Автоматический режим · OTC"
+                else "Автоматический режим · Биржа",
+                color = Color.LightGray,
+                fontSize = 11.sp
+            )
 
             Spacer(Modifier.height(10.dp))
 
@@ -1116,23 +1098,11 @@ fun Screen(context: Context) {
                 fontWeight = FontWeight.Bold
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { tradeFilter = "Все сделки" },
-                    enabled = tradeFilter != "Все сделки"
-                ) { Text("Все сделки") }
-                OutlinedButton(
-                    onClick = { tradeFilter = "Только биржевые" },
-                    enabled = tradeFilter != "Только биржевые"
-                ) { Text("Только биржевые") }
-            }
-
             // Список формируется в порядке от новых сделок к старым.
             // При появлении новой верхней записи автоматически возвращаемся к началу.
             val visibleTrades = trades
                 .filter { it.amount >= threshold }
-                .filter { tradeFilter == "Все сделки" || it.source == analysisSource }
-                .sortedByDescending { it.time }
+                                .sortedByDescending { it.time }
             val tradesListState = rememberLazyListState()
 
             LaunchedEffect(visibleTrades.firstOrNull()?.id) {
@@ -1306,15 +1276,12 @@ private fun BigTradesScreen(
     cvd: Long,
     buyTurnover: Double,
     sellTurnover: Double,
-    analysisSource: String,
     onBack: () -> Unit
 ) {
     val green = Color(0xFF35D07F)
     val red = Color(0xFFFF647C)
     val panel = Color(0xFF1B2430)
-    var filter by remember { mutableStateOf("Все сделки") }
     val visibleTrades = trades.filter { it.amount >= threshold }
-        .filter { filter == "Все сделки" || it.source == analysisSource }
         .sortedByDescending { it.time }
     val listState = rememberLazyListState()
     LaunchedEffect(visibleTrades.firstOrNull()?.id) {
@@ -1356,13 +1323,7 @@ private fun BigTradesScreen(
                 Text(formatLocalTime(latest.time) + " · " + latest.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 11.sp)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 50", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { filter = "Все сделки" }, enabled = filter != "Все сделки") { Text("ВСЕ") }
-                TextButton(onClick = { filter = "Только биржевые" }, enabled = filter != "Только биржевые") { Text(analysisSource.removePrefix("TRADE_SOURCE_")) }
-            }
-        }
+        Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 50", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B1118)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (visibleTrades.isEmpty()) {
                 item { Text("Крупных сделок пока нет. Новые сделки появятся здесь автоматически.", color = Color.Gray, fontSize = 13.sp) }
