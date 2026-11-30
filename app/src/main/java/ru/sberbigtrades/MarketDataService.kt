@@ -134,8 +134,13 @@ class MarketDataService : Service() {
                         val status = subscription.optJSONArray("tradeSubscriptions")
                             ?.optJSONObject(0)?.optString("subscriptionStatus") ?: "Статус не указан"
                         val success = status == "SUBSCRIPTION_STATUS_SUCCESS"
-                        if (success) getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", true).apply()
-                        publishStatus("Статус подписки: $status", success)
+                        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                            .putBoolean("authenticated", success)
+                            .apply()
+                        publishStatus(
+                            if (success) "Статус подписки: $status" else "Ошибка подписки API: $status",
+                            success
+                        )
                     }
                     val error = root.optJSONObject("error")
                     if (error != null) publishStatus("Ошибка API: " + error.optString("message"))
