@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/startup-auth-floating-window
+      - feature/persistent-error-log
 
 jobs:
   build:
