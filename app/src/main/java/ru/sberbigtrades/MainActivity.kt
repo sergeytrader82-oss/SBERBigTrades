@@ -198,32 +198,32 @@ private fun InstrumentPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (InstrumentOption) -> Unit
 ) {
-    var selectedExchange by remember { mutableStateOf<String?>(null) }
-    var selectedSection by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-
-    val exchangeNames = mapOf(
-        "MOEX" to "Московская биржа",
-        "SPBE" to "Санкт-Петербургская биржа",
-        "OTHER" to "Другие площадки и OTC"
+    val favorites = listOf(
+        "SBER" to "Сбер",
+        "LKOH" to "Лукойл",
+        "GAZP" to "Газпром",
+        "YDEX" to "Яндекс",
+        "GMKN" to "Норникель",
+        "TATN" to "Татнефть",
+        "NVTK" to "Новатэк",
+        "OZON" to "Озон",
+        "VTBR" to "ВТБ",
+        "T" to "Т-Технологии",
+        "X5" to "X5 Group",
+        "ROSN" to "Роснефть",
+        "PLZL" to "Полюс",
+        "SNGS" to "Сургутнефтегаз",
+        "MOEX" to "Московская биржа"
     )
-    val exchangeOrder = listOf("MOEX", "SPBE", "OTHER")
-    val exchangeGroups = instruments.groupBy { it.exchangeGroup }
-    // Показываем все три площадки даже тогда, когда в одной из них пока нет бумаг.
-    val availableExchanges = exchangeOrder
-    val sectionOrder = listOf("Акции", "Фьючерсы", "Облигации", "Фонды", "Валюты", "Опционы")
-    val sections = selectedExchange?.let { exchange ->
-        val grouped = instruments.filter { it.exchangeGroup == exchange }
-            .groupBy { it.sectionName }
-        sectionOrder.associateWith { grouped[it].orEmpty() }
-    }.orEmpty()
-    val visibleInstruments = instruments.filter { option ->
-        option.exchangeGroup == selectedExchange &&
-            option.sectionName == selectedSection &&
-            (searchQuery.isBlank() ||
-                option.ticker.contains(searchQuery.trim(), ignoreCase = true) ||
-                option.name.contains(searchQuery.trim(), ignoreCase = true))
-    }.sortedWith(compareBy<InstrumentOption> { it.ticker }.thenBy { it.name })
+    val favoriteOptions = favorites.map { (ticker, companyName) ->
+        val option = instruments.firstOrNull {
+            it.ticker.equals(ticker, ignoreCase = true) &&
+                it.kind.equals("Акция", ignoreCase = true)
+        } ?: instruments.firstOrNull {
+            it.ticker.equals(ticker, ignoreCase = true)
+        }
+        Triple(ticker, companyName, option)
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -248,19 +248,13 @@ private fun InstrumentPickerDialog(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "ВЫБОР ИНСТРУМЕНТА",
+                            "ИЗБРАННЫЕ АКЦИИ",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp
                         )
                         Text(
-                            when {
-                                selectedExchange == null -> "1. Выберите биржу"
-                                selectedSection == null ->
-                                    "2. ${exchangeNames[selectedExchange] ?: selectedExchange} · выберите категорию"
-                                else ->
-                                    "3. ${selectedExchange} / ${selectedSection}"
-                            },
+                            "Выберите компанию — сделки загрузятся автоматически",
                             color = Color.LightGray,
                             fontSize = 11.sp
                         )
@@ -270,159 +264,77 @@ private fun InstrumentPickerDialog(
                     }
                 }
 
-                if (selectedExchange != null) {
-                    Row(
+                if (loading) {
+                    LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        TextButton(
-                            onClick = {
-                                if (selectedSection != null) {
-                                    selectedSection = null
-                                    searchQuery = ""
-                                } else {
-                                    selectedExchange = null
-                                }
-                            }
-                        ) {
-                            Text("‹ НАЗАД", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                        }
-                    }
+                        color = Color(0xFF35D07F)
+                    )
+                }
+                if (error.isNotBlank() && instruments.isEmpty() && !loading) {
+                    Text(error, color = Color(0xFFFF8A80), fontSize = 12.sp)
                 }
 
-                when {
-                    loading -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Color(0xFF35D07F))
-                        }
-                    }
-                    instruments.isEmpty() -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                error.ifBlank { "Список инструментов пуст" },
-                                color = Color.LightGray
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(favoriteOptions, key = { it.first }) { (ticker, companyName, option) ->
+                        val isSelected = option?.id == selectedInstrumentId
+                        val available = option != null
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (available) Modifier.clickable { onSelect(option!!) }
+                                    else Modifier
+                                ),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected) Color(0xFF263D35) else Color(0xFF202C39)
                             )
-                        }
-                    }
-                    selectedExchange == null -> {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(availableExchanges) { exchange ->
-                                val count = exchangeGroups[exchange]?.size ?: 0
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        selectedExchange = exchange
-                                    },
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF202C39))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(exchange, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                            Text(exchangeNames[exchange] ?: exchange, color = Color.LightGray, fontSize = 12.sp)
-                                        }
-                                        Text("$count инструментов  ›", color = Color(0xFF35D07F), fontSize = 12.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    selectedSection == null -> {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(sections.keys.toList()) { section ->
-                                val count = sections[section]?.size ?: 0
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        selectedSection = section
-                                        searchQuery = ""
-                                    },
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF202C39))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(section, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                            Text("Категория инструмента", color = Color.LightGray, fontSize = 11.sp)
-                                        }
-                                        Text("$count  ›", color = Color(0xFF35D07F), fontSize = 13.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    else -> {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("Поиск по тикеру или названию") },
-                            leadingIcon = { Text("⌕", color = Color.LightGray, fontSize = 20.sp) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    TextButton(onClick = { searchQuery = "" }) { Text("СБРОСИТЬ") }
-                                }
-                            }
-                        )
-                        Text(
-                            "Найдено: ${visibleInstruments.size}",
-                            color = Color.LightGray,
-                            fontSize = 11.sp
-                        )
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(visibleInstruments, key = { it.id }) { option ->
-                                val isSelected = option.id == selectedInstrumentId
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSelect(option) }
-                                        .background(
-                                            if (isSelected) Color(0xFF263D35) else Color(0xFF202C39),
-                                            MaterialTheme.shapes.medium
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(option.displayName, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                                        Text(
-                                            option.kind + if (option.figi.isNotBlank()) " · ${option.figi}" else "",
-                                            color = Color.LightGray,
-                                            fontSize = 10.sp
-                                        )
-                                    }
-                                    if (isSelected) {
-                                        Text("ВЫБРАН", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                            if (visibleInstruments.isEmpty()) {
-                                item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
                                     Text(
-                                        "В этой категории нет доступных инструментов или совпадений по запросу",
-                                        color = Color.LightGray,
-                                        modifier = Modifier.padding(16.dp)
+                                        companyName,
+                                        color = if (available) Color.White else Color.Gray,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
                                     )
+                                    Text(
+                                        ticker,
+                                        color = if (available) Color(0xFF35D07F) else Color.Gray,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                when {
+                                    isSelected -> Text(
+                                        "ВЫБРАН",
+                                        color = Color(0xFF35D07F),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    !available -> Text(
+                                        "НЕДОСТУПЕН",
+                                        color = Color.Gray,
+                                        fontSize = 10.sp
+                                    )
+                                    else -> Text("›", color = Color(0xFF38BDF8), fontSize = 22.sp)
                                 }
                             }
                         }
                     }
                 }
+                Text(
+                    "Нажмите на компанию, чтобы сразу переключить поток сделок",
+                    color = Color.LightGray,
+                    fontSize = 10.sp
+                )
             }
         }
     }
