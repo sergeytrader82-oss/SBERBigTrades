@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,6 +49,10 @@ class MarketDataService : Service() {
     private var socket: WebSocket? = null
     private var delta = 0.0
     private var cvd = 0L
+    private val reconnectHandler = Handler(Looper.getMainLooper())
+    private var reconnectRunnable: Runnable? = null
+    private var reconnectAttempts = 0
+    @Volatile private var stoppedByUser = false
 
     override fun onCreate() {
         super.onCreate()
@@ -58,12 +64,15 @@ class MarketDataService : Service() {
         DiagnosticLogger.log(this, "SERVICE", "onStartCommand action=" + intent?.action + " startId=" + startId)
         when (intent?.action) {
             ACTION_STOP -> {
+                stoppedByUser = true
                 stopStream()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_RESTART -> {
+                stoppedByUser = false
+                reconnectAttempts = 0
                 stopStream()
                 delta = 0.0
                 cvd = 0L
@@ -76,8 +85,9 @@ class MarketDataService : Service() {
                 publishStatus("Расчёты Delta / CVD сброшены")
             }
             ACTION_START, null -> {
+                stoppedByUser = false
                 startForeground(NOTIFICATION_ID, buildNotification("Подключение к T-Invest…"))
-                if (socket == null) connect()
+                if (socket == null && reconnectRunnable == null) connect()
             }
         }
         return START_STICKY
@@ -85,19 +95,23 @@ class MarketDataService : Service() {
 
     private fun connect() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        val token = prefs.getString("token", "").orEmpty()
+        val rawToken = prefs.getString("token", "").orEmpty()
+        val token = rawToken.filterNot { it == '\\r' || it == '\\n' }.trim()
         DiagnosticLogger.log(this, "AUTH", "Service loading token; present=" + token.isNotBlank())
+        if (token != rawToken) prefs.edit().putString("token", token).apply()
         val instrument = prefs.getString("instrument", "BBG004730N88").orEmpty()
         if (token.isBlank() || instrument.isBlank()) {
             publishStatus("Не указан API-ключ или инструмент")
             stopSelf()
             return
         }
-        val request = Request.Builder().url(WS_URL)
-            .addHeader("Authorization", "Bearer $token")
-            .addHeader("Web-Socket-Protocol", "json").build()
-        socket = client.newWebSocket(request, object : WebSocketListener() {
+        try {
+            val request = Request.Builder().url(WS_URL)
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Web-Socket-Protocol", "json").build()
+            socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                reconnectAttempts = 0
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Socket opened; HTTP=" + response.code)
                 val subscribe = JSONObject()
                     .put("subscribeTradesRequest", JSONObject()
@@ -135,15 +149,43 @@ class MarketDataService : Service() {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Failure; HTTP=" + response?.code, t)
                 socket = null
-                publishStatus("Ошибка WebSocket: ${t.message ?: "нет соединения"}")
+                publishStatus("Соединение потеряно: ${t.message ?: "нет соединения"}")
+                scheduleReconnect()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Closed code=" + code + " reason=" + reason)
                 socket = null
+                if (code == 1000 && reason == "Остановлено пользователем") return
                 publishStatus("Соединение закрыто: $reason")
+                scheduleReconnect()
             }
-        })
+            })
+        } catch (e: Exception) {
+            socket = null
+            DiagnosticLogger.log(this, "WEBSOCKET", "Request creation failed: " + e.javaClass.simpleName, e)
+            publishStatus("Не удалось создать запрос WebSocket: ${e.message ?: e.javaClass.simpleName}")
+            scheduleReconnect()
+        }
+    }
+
+    private fun scheduleReconnect() {
+        if (stoppedByUser || reconnectRunnable != null) return
+        reconnectAttempts += 1
+        val exponent = (reconnectAttempts - 1).coerceAtMost(5)
+        val delayMs = minOf(1_000L shl exponent, 30_000L)
+        publishStatus("Повторное подключение через ${delayMs / 1000} сек.")
+        val task = Runnable {
+            reconnectRunnable = null
+            if (!stoppedByUser && socket == null) connect()
+        }
+        reconnectRunnable = task
+        reconnectHandler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelReconnect() {
+        reconnectRunnable?.let(reconnectHandler::removeCallbacks)
+        reconnectRunnable = null
     }
 
     private fun handleTrade(trade: JSONObject) {
@@ -215,11 +257,14 @@ class MarketDataService : Service() {
     }
 
     private fun stopStream() {
+        cancelReconnect()
         socket?.close(1000, "Остановлено пользователем")
         socket = null
     }
 
     override fun onDestroy() {
+        stoppedByUser = true
+        cancelReconnect()
         DiagnosticLogger.log(this, "SERVICE", "MarketDataService destroyed")
         stopStream()
         super.onDestroy()
