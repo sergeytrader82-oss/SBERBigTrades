@@ -1154,33 +1154,25 @@ fun Screen(context: Context) {
                             0.0
                         }
 
-                    val tradeBackground = when {
-                        multiplier >= 5 -> Color(0xFF3A2525)
-                        multiplier >= 2 -> Color(0xFF302C20)
-                        else -> panel
-                    }
-
                     val directionColor = when (t.direction) {
                         "BUY" -> green
                         "SELL" -> red
                         else -> Color.LightGray
                     }
-
-                    val amountColor = when {
-                        multiplier >= 5 -> Color(0xFFFF7979)
-                        multiplier >= 2 -> Color(0xFFFFD166)
-                        t.direction == "BUY" -> green
-                        t.direction == "SELL" -> red
-                        else -> Color.White
+                    val detailsBackground = when (t.direction) {
+                        "BUY" -> Color(0x2635D07F)
+                        "SELL" -> Color(0x26FF647C)
+                        else -> Color(0xFF26313D)
                     }
 
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .background(tradeBackground)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .background(panel)
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
 
                         Column(
@@ -1208,8 +1200,14 @@ fun Screen(context: Context) {
                         }
 
                         Column(
-                            horizontalAlignment =
-                                androidx.compose.ui.Alignment.End
+                            modifier = Modifier
+                                .width(112.dp)
+                                .background(
+                                    detailsBackground,
+                                    androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.End
                         ) {
 
                             Text(
@@ -1237,7 +1235,7 @@ fun Screen(context: Context) {
                                     "%,.0f ₽",
                                     t.amount
                                 ),
-                                color = amountColor,
+                                color = directionColor,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = when {
                                     multiplier >= 5 -> 18.sp
