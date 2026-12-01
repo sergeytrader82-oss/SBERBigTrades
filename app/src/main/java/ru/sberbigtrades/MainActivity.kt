@@ -340,6 +340,91 @@ private fun InstrumentPickerDialog(
     }
 }
 
+
+private data class ExchangeScheduleStatus(
+    val venueName: String,
+    val state: String,
+    val sessionName: String,
+    val countdownLabel: String,
+    val countdown: String
+)
+
+private fun formatCountdown(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    val remainingSeconds = safe % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, remainingSeconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, remainingSeconds)
+    }
+}
+
+private fun exchangeScheduleStatus(exchangeGroup: String, nowMillis: Long): ExchangeScheduleStatus {
+    val venue = exchangeGroup.uppercase(Locale.ROOT)
+    if (venue != "MOEX" && venue != "SPBE") {
+        return ExchangeScheduleStatus(
+            venueName = if (venue == "OTHER") "Другая площадка" else venue,
+            state = "Расписание площадки не определено",
+            sessionName = "",
+            countdownLabel = "",
+            countdown = ""
+        )
+    }
+
+    val zone = ZoneId.of("Europe/Moscow")
+    val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
+    val localTime = now.toLocalTime()
+    val weekday = now.dayOfWeek.value in 1..5
+    val morningStart = if (venue == "MOEX") java.time.LocalTime.of(6, 50) else java.time.LocalTime.of(7, 0)
+    val mainStart = java.time.LocalTime.of(9, 0)
+    val eveningStart = java.time.LocalTime.of(19, 0)
+    val eveningEnd = java.time.LocalTime.of(23, 50)
+
+    fun nextWeekdayStart(from: java.time.ZonedDateTime): java.time.ZonedDateTime {
+        var date = from.toLocalDate().plusDays(1)
+        while (date.dayOfWeek.value !in 1..5) date = date.plusDays(1)
+        return date.atTime(morningStart).atZone(zone)
+    }
+
+    val morningEnd = mainStart
+    val mainEnd = eveningStart
+
+    val currentSession = when {
+        weekday && !localTime.isBefore(morningStart) && localTime.isBefore(morningEnd) ->
+            Triple("Биржа открыта", "Утренняя дополнительная сессия", now.toLocalDate().atTime(morningEnd).atZone(zone))
+        weekday && !localTime.isBefore(mainStart) && localTime.isBefore(mainEnd) ->
+            Triple("Биржа открыта", "Основная сессия", now.toLocalDate().atTime(mainEnd).atZone(zone))
+        weekday && !localTime.isBefore(eveningStart) && localTime.isBefore(eveningEnd) ->
+            Triple("Биржа открыта", "Вечерняя сессия", now.toLocalDate().atTime(eveningEnd).atZone(zone))
+        else -> null
+    }
+
+    return if (currentSession != null) {
+        val (state, session, end) = currentSession
+        ExchangeScheduleStatus(
+            venueName = if (venue == "MOEX") "MOEX" else "СПБ Биржа",
+            state = state,
+            sessionName = session,
+            countdownLabel = "До окончания",
+            countdown = formatCountdown(java.time.Duration.between(now, end).seconds)
+        )
+    } else {
+        var nextStart = now.toLocalDate().atTime(morningStart).atZone(zone)
+        if (!weekday || !now.isBefore(nextStart)) {
+            nextStart = nextWeekdayStart(now)
+        }
+        ExchangeScheduleStatus(
+            venueName = if (venue == "MOEX") "MOEX" else "СПБ Биржа",
+            state = "Биржа закрыта",
+            sessionName = "",
+            countdownLabel = "До открытия",
+            countdown = formatCountdown(java.time.Duration.between(now, nextStart).seconds)
+        )
+    }
+}
+
 private const val SBER_LOT_SIZE = 10L
 
 @Composable
@@ -1135,6 +1220,43 @@ fun Screen(context: Context) {
                 .filter { it.source == analysisSource && it.direction == "SELL" }
                 .filter { runCatching { Instant.parse(it.time).toEpochMilli() }.getOrDefault(0L) >= turnoverWindowStart }
                 .sumOf { it.amount }
+
+            val scheduleInstrument = instrumentOptions.firstOrNull {
+                it.id == instrument || it.figi == instrument
+            }
+            val scheduleStatus = exchangeScheduleStatus(
+                scheduleInstrument?.exchangeGroup ?: "OTHER",
+                turnoverClock
+            )
+
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Color(0xFFFFE08A), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    "${scheduleStatus.venueName} · ${scheduleStatus.state}",
+                    color = Color(0xFF493500),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+                if (scheduleStatus.sessionName.isNotBlank()) {
+                    Text(
+                        scheduleStatus.sessionName,
+                        color = Color(0xFF604900),
+                        fontSize = 10.sp
+                    )
+                }
+                if (scheduleStatus.countdown.isNotBlank()) {
+                    Text(
+                        "${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}",
+                        color = Color(0xFF604900),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
 
             Spacer(Modifier.height(8.dp))
 
