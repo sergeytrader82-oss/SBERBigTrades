@@ -830,7 +830,7 @@ fun Screen(context: Context) {
             Modifier
                 .fillMaxSize()
                  .background(dark)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 1.dp)
                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = 16.dp)
         ) {
 
