@@ -831,7 +831,10 @@ fun Screen(context: Context) {
                 .fillMaxSize()
                  .background(dark)
                 .padding(horizontal = 1.dp)
-                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = 16.dp)
+                .padding(
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
+                )
         ) {
 
             if (!authenticated && !running) {
