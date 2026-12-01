@@ -947,13 +947,13 @@ fun Screen(context: Context) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(34.dp)
                         .background(panel)
-                        .padding(vertical = 1.dp)
                 ) {
                     Text(
                         "BIG TRADES",
                         color = Color.White,
-                        style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 24.sp),
+                        style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 20.sp),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -961,33 +961,42 @@ fun Screen(context: Context) {
                         modifier = Modifier.align(Alignment.CenterEnd),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = {
-                                DiagnosticLogger.log(context, "AUTH", "User pressed key/logout icon; token cleared")
-                                context.startService(
-                                    Intent(context, MarketDataService::class.java)
-                                        .setAction(MarketDataService.ACTION_STOP)
-                                )
-                                prefs.edit()
-                                    .putBoolean("authenticated", false)
-                                    .remove("token")
-                                    .apply()
-                                token = ""
-                                tokenVisible = false
-                                authenticated = false
-                                running = false
-                                status = "Введите новый API-ключ T-Invest"
-                            }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clickable {
+                                    DiagnosticLogger.log(context, "AUTH", "User pressed key/logout icon; token cleared")
+                                    context.startService(
+                                        Intent(context, MarketDataService::class.java)
+                                            .setAction(MarketDataService.ACTION_STOP)
+                                    )
+                                    prefs.edit()
+                                        .putBoolean("authenticated", false)
+                                        .remove("token")
+                                        .apply()
+                                    token = ""
+                                    tokenVisible = false
+                                    authenticated = false
+                                    running = false
+                                    status = "Введите новый API-ключ T-Invest"
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            KeyRoundIcon()
+                            KeyRoundIcon(modifier = Modifier.size(22.dp))
                         }
-                        TextButton(onClick = {
-                            running = false
-                            context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
-                            (context as? ComponentActivity)?.finishAffinity()
-                        }) {
-                            Text("ВЫХОД", color = red, fontWeight = FontWeight.Bold)
-                        }
+                        Text(
+                            "ВЫХОД",
+                            color = red,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    running = false
+                                    context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
+                                    (context as? ComponentActivity)?.finishAffinity()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 }
 
