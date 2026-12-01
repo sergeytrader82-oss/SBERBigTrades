@@ -1105,6 +1105,19 @@ fun Screen(context: Context) {
                         softWrap = false,
                         overflow = TextOverflow.Clip
                     )
+                    Text(
+                        text = if (analysisSource == "TRADE_SOURCE_DEALER") {
+                            "Автоматический режим · OTC"
+                        } else {
+                            "Автоматический режим · Биржа"
+                        },
+                        color = Color(0xFF493500),
+                        fontSize = fittedFontSize,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
                 }
             }
 
@@ -1442,13 +1455,6 @@ fun Screen(context: Context) {
                     }
                 }
             }
-
-            Text(
-                if (analysisSource == "TRADE_SOURCE_DEALER") "Автоматический режим · OTC"
-                else "Автоматический режим · Биржа",
-                color = Color.LightGray,
-                fontSize = 11.sp
-            )
 
             Spacer(Modifier.height(10.dp))
 
