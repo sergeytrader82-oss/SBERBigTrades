@@ -1273,29 +1273,39 @@ fun Screen(context: Context) {
                 else -> "баланс"
             }
             Row(
-                Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 3.dp),
+                Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Покупки", color = Color.LightGray, fontSize = 12.sp)
-                    Text(String.format(Locale.US, "%,.0f ₽", buyTurnover), color = green, fontWeight = FontWeight.Bold)
+                    Text("Покупки", color = Color.LightGray, fontSize = 11.sp)
+                    Text(
+                        String.format(Locale.US, "%,.0f ₽", buyTurnover),
+                        color = green,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
                 }
                 Column(
                     Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Перевес", color = Color.LightGray, fontSize = 11.sp)
+                    Text("Перевес", color = Color.LightGray, fontSize = 10.sp)
                     Text(
                         String.format(Locale.US, "%+.1f%%", totalImbalancePercent),
                         color = totalImbalanceColor,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 12.sp
                     )
-                    Text(totalImbalanceLabel, color = totalImbalanceColor, fontSize = 9.sp)
+                    Text(totalImbalanceLabel, color = totalImbalanceColor, fontSize = 8.sp)
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
-                    Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
+                    Text("Продажи", color = Color.LightGray, fontSize = 11.sp)
+                    Text(
+                        String.format(Locale.US, "%,.0f ₽", sellTurnover),
+                        color = red,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
                 }
             }
 
