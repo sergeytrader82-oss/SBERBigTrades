@@ -1198,65 +1198,57 @@ fun Screen(context: Context) {
                 Modifier
                     .fillMaxWidth()
                     .background(panel)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("ТЕКУЩАЯ ЦЕНА", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
-                        if (currentPrice > 0.0) {
-                            String.format(Locale.US, "%,.6f", currentPrice).trimEnd('0').trimEnd('.') + " ₽"
-                        } else "Ожидание первой сделки…",
-                        color = if (currentPrice > 0.0) Color.White else Color.Gray,
-                        fontSize = 22.sp,
+                        "ТЕКУЩАЯ ЦЕНА",
+                        color = Color.LightGray,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    Box(
+                        modifier = Modifier
+                            .border(
+                                width = 1.dp,
+                                color = Color(0xFF718096),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            if (currentPrice > 0.0) {
+                                String.format(Locale.US, "%,.6f", currentPrice).trimEnd('0').trimEnd('.') + " ₽"
+                            } else "Ожидание первой сделки…",
+                            color = if (currentPrice > 0.0) Color.White else Color.Gray,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
-                Text("ПОСЛЕДНЯЯ СДЕЛКА", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
 
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(panel)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-
-                Column {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        "Delta",
-                        color = Color.LightGray
-                    )
-
-                    Text(
-                        String.format(
-                            Locale.US,
-                            "%+,.0f ₽",
-                            deltaRub
-                        ),
+                        "Delta  " + String.format(Locale.US, "%+,.0f ₽", deltaRub),
                         color = if (deltaRub >= 0) green else red,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
-                }
-
-                Column {
                     Text(
-                        "CVD",
-                        color = Color.LightGray
-                    )
-
-                    Text(
-                        String.format(
-                            Locale.US,
-                            "%+,d шт",
-                            cvd
-                        ),
+                        "CVD  " + String.format(Locale.US, "%+,d шт", cvd),
                         color = if (cvd >= 0) green else red,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
