@@ -1276,7 +1276,10 @@ fun Screen(context: Context) {
                 Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 0.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy((-2).dp)
+                ) {
                     Text("Покупки", color = Color.LightGray, fontSize = 11.sp)
                     Text(
                         String.format(Locale.US, "%,.0f ₽", buyTurnover),
@@ -1287,7 +1290,8 @@ fun Screen(context: Context) {
                 }
                 Column(
                     Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy((-2).dp)
                 ) {
                     Text("Перевес", color = Color.LightGray, fontSize = 11.sp)
                     Text(
@@ -1298,7 +1302,11 @@ fun Screen(context: Context) {
                     )
                     Text(totalImbalanceLabel, color = totalImbalanceColor, fontSize = 8.sp)
                 }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy((-2).dp)
+                ) {
                     Text("Продажи", color = Color.LightGray, fontSize = 11.sp)
                     Text(
                         String.format(Locale.US, "%,.0f ₽", sellTurnover),
