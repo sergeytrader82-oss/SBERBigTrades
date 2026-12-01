@@ -1273,7 +1273,7 @@ fun Screen(context: Context) {
                 else -> "баланс"
             }
             Row(
-                Modifier.fillMaxWidth().background(panel).padding(12.dp),
+                Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
