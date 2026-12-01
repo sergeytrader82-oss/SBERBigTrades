@@ -1403,7 +1403,7 @@ fun Screen(context: Context) {
                 }
                 Row(
                     Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Покупки", color = Color.LightGray, fontSize = 11.sp)
@@ -1418,7 +1418,7 @@ fun Screen(context: Context) {
                         Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Перевес", color = Color.LightGray, fontSize = 10.sp)
+                        Text("Перевес", color = Color.LightGray, fontSize = 11.sp)
                         Text(
                             String.format(Locale.US, "%+.1f%%", turnoverImbalancePercent),
                             color = imbalanceColor,
