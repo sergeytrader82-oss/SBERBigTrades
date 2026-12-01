@@ -1359,19 +1359,19 @@ fun Screen(context: Context) {
             ).coerceAtLeast(0L)
 
             Column(
-                Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 0.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("ОБОРОТ ЗА ПЕРИОД", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("ОБОРОТ ЗА ПЕРИОД", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "СБРОС ЧЕРЕЗ ${formatCountdown(secondsToReset)}",
                         color = Color(0xFFFFD166),
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -1388,13 +1388,13 @@ fun Screen(context: Context) {
                                 if (selected) Color(0xFF263D35) else Color(0xFF26313D),
                                 androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
                             ),
-                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 1.dp)
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
                         ) {
                             Text(
                                 "${minutes}м",
                                 color = if (selected) green else Color.LightGray,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 12.sp
+                                fontSize = 11.sp
                             )
                         }
                     }
@@ -1404,29 +1404,39 @@ fun Screen(context: Context) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Покупки", color = Color.LightGray, fontSize = 12.sp)
-                        Text(String.format(Locale.US, "%,.0f ₽", windowBuyTurnover), color = green, fontWeight = FontWeight.Bold)
+                        Text("Покупки", color = Color.LightGray, fontSize = 11.sp)
+                        Text(
+                            String.format(Locale.US, "%,.0f ₽", windowBuyTurnover),
+                            color = green,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
                     Column(
                         Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Перевес", color = Color.LightGray, fontSize = 11.sp)
+                        Text("Перевес", color = Color.LightGray, fontSize = 10.sp)
                         Text(
                             String.format(Locale.US, "%+.1f%%", turnoverImbalancePercent),
                             color = imbalanceColor,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 12.sp
                         )
                         Text(
                             imbalanceLabel,
                             color = imbalanceColor,
-                            fontSize = 9.sp
+                            fontSize = 8.sp
                         )
                     }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
-                        Text(String.format(Locale.US, "%,.0f ₽", windowSellTurnover), color = red, fontWeight = FontWeight.Bold)
+                        Text("Продажи", color = Color.LightGray, fontSize = 11.sp)
+                        Text(
+                            String.format(Locale.US, "%,.0f ₽", windowSellTurnover),
+                            color = red,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
