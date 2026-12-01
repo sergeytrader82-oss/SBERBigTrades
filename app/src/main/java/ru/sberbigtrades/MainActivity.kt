@@ -1041,13 +1041,59 @@ fun Screen(context: Context) {
                         onBack = { showBigTrades = false }
                     )
                 } else {
-            Spacer(Modifier.height(12.dp))
+            val scheduleInstrument = instrumentOptions.firstOrNull {
+                it.id == instrument || it.figi == instrument
+            }
+            val scheduleStatus = exchangeScheduleStatus(
+                scheduleInstrument?.exchangeGroup ?: "OTHER",
+                turnoverClock
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Color(0xFFFFE08A), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(
+                        androidx.compose.foundation.rememberScrollState()
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "${scheduleStatus.venueName} · ${scheduleStatus.state}",
+                        color = Color(0xFF493500),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (scheduleStatus.sessionName.isNotBlank()) {
+                        Text(
+                            scheduleStatus.sessionName,
+                            color = Color(0xFF604900),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (scheduleStatus.countdown.isNotBlank()) {
+                        Text(
+                            "${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}",
+                            color = Color(0xFF604900),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+
                 Box(modifier = Modifier.weight(1.75f)) {
                     val selectedInstrument = instrumentOptions.firstOrNull {
                         it.id == instrument || it.figi == instrument
@@ -1220,43 +1266,6 @@ fun Screen(context: Context) {
                 .filter { it.source == analysisSource && it.direction == "SELL" }
                 .filter { runCatching { Instant.parse(it.time).toEpochMilli() }.getOrDefault(0L) >= turnoverWindowStart }
                 .sumOf { it.amount }
-
-            val scheduleInstrument = instrumentOptions.firstOrNull {
-                it.id == instrument || it.figi == instrument
-            }
-            val scheduleStatus = exchangeScheduleStatus(
-                scheduleInstrument?.exchangeGroup ?: "OTHER",
-                turnoverClock
-            )
-
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(Color(0xFFFFE08A), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    "${scheduleStatus.venueName} · ${scheduleStatus.state}",
-                    color = Color(0xFF493500),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
-                )
-                if (scheduleStatus.sessionName.isNotBlank()) {
-                    Text(
-                        scheduleStatus.sessionName,
-                        color = Color(0xFF604900),
-                        fontSize = 10.sp
-                    )
-                }
-                if (scheduleStatus.countdown.isNotBlank()) {
-                    Text(
-                        "${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}",
-                        color = Color(0xFF604900),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
 
             Spacer(Modifier.height(8.dp))
 
