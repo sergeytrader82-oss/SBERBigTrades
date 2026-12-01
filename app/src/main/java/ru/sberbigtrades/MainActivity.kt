@@ -1256,15 +1256,44 @@ fun Screen(context: Context) {
 
             Spacer(Modifier.height(8.dp))
 
+            val totalTurnover = buyTurnover + sellTurnover
+            val totalImbalancePercent = if (totalTurnover > 0.0) {
+                (buyTurnover - sellTurnover) / totalTurnover * 100.0
+            } else {
+                0.0
+            }
+            val totalImbalanceColor = when {
+                totalImbalancePercent > 0.05 -> green
+                totalImbalancePercent < -0.05 -> red
+                else -> Color.LightGray
+            }
+            val totalImbalanceLabel = when {
+                totalImbalancePercent > 0.05 -> "покупки"
+                totalImbalancePercent < -0.05 -> "продажи"
+                else -> "баланс"
+            }
             Row(
                 Modifier.fillMaxWidth().background(panel).padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Покупки", color = Color.LightGray, fontSize = 12.sp)
                     Text(String.format(Locale.US, "%,.0f ₽", buyTurnover), color = green, fontWeight = FontWeight.Bold)
                 }
-                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Перевес", color = Color.LightGray, fontSize = 11.sp)
+                    Text(
+                        String.format(Locale.US, "%+.1f%%", totalImbalancePercent),
+                        color = totalImbalanceColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Text(totalImbalanceLabel, color = totalImbalanceColor, fontSize = 9.sp)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
                     Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
                 }
