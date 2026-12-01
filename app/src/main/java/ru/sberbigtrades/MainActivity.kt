@@ -1489,106 +1489,67 @@ fun Screen(context: Context) {
                     key = { index, trade -> "${trade.id}-$index" }
                 ) { _, t ->
 
-                    val multiplier =
-                        if (threshold > 0) {
-                            t.amount / threshold
-                        } else {
-                            0.0
-                        }
-
                     val directionColor = when (t.direction) {
                         "BUY" -> green
                         "SELL" -> red
                         else -> Color.LightGray
                     }
-                    val isLargeTrade = t.amount > 500_000.0
-                    val detailsBackground = when (t.direction) {
-                        "BUY" -> if (isLargeTrade) Color(0xFF123D2D) else Color(0xFF1D4938)
-                        "SELL" -> if (isLargeTrade) Color(0xFF351820) else Color(0xFF4A2A32)
-                        else -> Color(0xFF26313D)
-                    }
+                    val amountText = String.format(Locale.US, "%,.0f", t.amount).replace(',', ' ')
+                    val priceText = String.format(Locale.US, "%.2f", t.price).replace('.', ',')
 
                     Row(
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 1.dp)
                             .background(panel)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-
-                        Column(
-                            Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                t.direction,
-                                color = directionColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-
-                            Text(
-                                formatLocalTime(t.time),
-                                color = Color.LightGray,
-                                fontSize = 10.sp
-                            )
-
-                            Text(
-                                t.source.removePrefix("TRADE_SOURCE_"),
-                                color = if (t.source == "TRADE_SOURCE_EXCHANGE") green else Color(0xFFFFD166),
-                                fontSize = 9.sp
-                            )
-                        }
-
-                        Column(
+                        Text(
+                            formatLocalTime(t.time),
+                            modifier = Modifier.weight(0.23f),
+                            color = Color.LightGray,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            amountText,
+                            modifier = Modifier.weight(0.37f),
+                            color = directionColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End
+                        )
+                        Text(
+                            priceText,
+                            modifier = Modifier.weight(0.22f),
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End
+                        )
+                        Text(
+                            t.direction,
                             modifier = Modifier
-                                .width(112.dp)
+                                .weight(0.18f)
                                 .background(
-                                    detailsBackground,
-                                    androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                    if (t.direction == "BUY") Color(0xFF123D2D) else Color(0xFF351820),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
                                 )
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            horizontalAlignment = androidx.compose.ui.Alignment.End
-                        ) {
-
-                            Text(
-                                String.format(
-                                    Locale.US,
-                                    "%.2f ₽",
-                                    t.price
-                                ),
-                                color = Color.White,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp
-                            )
-
-                            Text(
-                                String.format(
-                                    Locale.US,
-                                    "%,d акций",
-                                    t.qty
-                                ),
-                                color = Color.LightGray,
-                                fontSize = 10.sp
-                            )
-
-                            Text(
-                                String.format(
-                                    Locale.US,
-                                    "%,.0f ₽",
-                                    t.amount
-                                ),
-                                color = directionColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = when {
-                                    multiplier >= 5 -> 15.sp
-                                    multiplier >= 2 -> 13.sp
-                                    else -> 12.sp
-                                }
-                            )
-                        }
+                                .padding(horizontal = 3.dp, vertical = 2.dp),
+                            color = directionColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
                 }
             
@@ -1700,17 +1661,18 @@ private fun BigTradesScreen(
             }
             itemsIndexed(visibleTrades, key = { index, trade -> "${trade.id}-$index" }) { _, trade ->
                 val isBuy = trade.direction == "BUY"
-                Row(Modifier.fillMaxWidth().background(panel).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(trade.direction, color = if (isBuy) green else red, fontWeight = FontWeight.Bold)
-                        Text(formatLocalTime(trade.time), color = Color.LightGray, fontSize = 11.sp)
-                        Text(trade.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 10.sp)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(String.format(Locale.US, "%.2f ₽", trade.price), color = Color.White)
-                        Text(String.format(Locale.US, "%,d шт", trade.qty), color = Color.LightGray, fontSize = 12.sp)
-                        Text(String.format(Locale.US, "%,.0f ₽", trade.amount), color = if (isBuy) green else red, fontWeight = FontWeight.Bold)
-                    }
+                val directionColor = if (isBuy) green else red
+                val amountText = String.format(Locale.US, "%,.0f", trade.amount).replace(',', ' ')
+                val priceText = String.format(Locale.US, "%.2f", trade.price).replace('.', ',')
+                Row(
+                    Modifier.fillMaxWidth().background(panel).padding(horizontal = 6.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(formatLocalTime(trade.time), modifier = Modifier.weight(0.23f), color = Color.LightGray, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                    Text(amountText, modifier = Modifier.weight(0.37f), color = directionColor, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text(priceText, modifier = Modifier.weight(0.22f), color = Color.White, fontWeight = FontWeight.Medium, fontSize = 10.sp, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text(trade.direction, modifier = Modifier.weight(0.18f).background(if (isBuy) Color(0xFF123D2D) else Color(0xFF351820), androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).padding(horizontal = 3.dp, vertical = 2.dp), color = directionColor, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
