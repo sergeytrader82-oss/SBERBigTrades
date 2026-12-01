@@ -1093,7 +1093,11 @@ fun Screen(context: Context) {
 
             Spacer(Modifier.height(8.dp))
 
-
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
                 Box(modifier = Modifier.weight(1.75f)) {
                     val selectedInstrument = instrumentOptions.firstOrNull {
                         it.id == instrument || it.figi == instrument
