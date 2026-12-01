@@ -677,7 +677,7 @@ fun Screen(context: Context) {
 
     var buyTurnover by remember { mutableDoubleStateOf(0.0) }
     var sellTurnover by remember { mutableDoubleStateOf(0.0) }
-    // Отдельная история всех сделок за последние пять минут для скользящего оборота.
+    // История сделок для расчёта оборота в текущих календарных интервалах Москвы.
     var recentWindowTrades by remember { mutableStateOf(listOf<Trade>()) }
     var selectedTurnoverWindow by remember { mutableIntStateOf(1) }
     var turnoverClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -1299,7 +1299,16 @@ fun Screen(context: Context) {
                 }
             }
 
-            val turnoverWindowStart = turnoverClock - selectedTurnoverWindow * 60_000L
+            // Интервалы привязаны к московским часам: 1 минута — с начала текущей минуты,
+            // 5 минут — с начала текущего пятиминутного блока (:00, :05, :10 и т.д.).
+            val moscowNow = Instant.ofEpochMilli(turnoverClock).atZone(ZoneId.of("Europe/Moscow"))
+            val currentMinuteStart = moscowNow.withSecond(0).withNano(0)
+            val intervalStart = if (selectedTurnoverWindow == 1) {
+                currentMinuteStart
+            } else {
+                currentMinuteStart.withMinute((currentMinuteStart.minute / 5) * 5)
+            }
+            val turnoverWindowStart = intervalStart.toInstant().toEpochMilli()
             val windowBuyTurnover = recentWindowTrades.asSequence()
                 .filter { it.source == analysisSource && it.direction == "BUY" }
                 .filter { runCatching { Instant.parse(it.time).toEpochMilli() }.getOrDefault(0L) >= turnoverWindowStart }
@@ -1337,7 +1346,7 @@ fun Screen(context: Context) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(1, 2, 3, 5).forEach { minutes ->
+                    listOf(1, 5).forEach { minutes ->
                         val selected = selectedTurnoverWindow == minutes
                         TextButton(
                             onClick = { selectedTurnoverWindow = minutes },
