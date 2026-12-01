@@ -1279,6 +1279,23 @@ fun Screen(context: Context) {
                 .filter { it.source == analysisSource && it.direction == "SELL" }
                 .filter { runCatching { Instant.parse(it.time).toEpochMilli() }.getOrDefault(0L) >= turnoverWindowStart }
                 .sumOf { it.amount }
+            val windowTotalTurnover = windowBuyTurnover + windowSellTurnover
+            // Положительное значение означает перевес покупок, отрицательное — продаж.
+            val turnoverImbalancePercent = if (windowTotalTurnover > 0.0) {
+                (windowBuyTurnover - windowSellTurnover) / windowTotalTurnover * 100.0
+            } else {
+                0.0
+            }
+            val imbalanceLabel = when {
+                turnoverImbalancePercent > 0.05 -> "покупки"
+                turnoverImbalancePercent < -0.05 -> "продажи"
+                else -> "баланс"
+            }
+            val imbalanceColor = when {
+                turnoverImbalancePercent > 0.05 -> green
+                turnoverImbalancePercent < -0.05 -> red
+                else -> Color.LightGray
+            }
 
             Spacer(Modifier.height(8.dp))
 
@@ -1310,10 +1327,30 @@ fun Screen(context: Context) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text("Покупки", color = Color.LightGray, fontSize = 12.sp)
                         Text(String.format(Locale.US, "%,.0f ₽", windowBuyTurnover), color = green, fontWeight = FontWeight.Bold)
+                    }
+                    Column(
+                        Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("Перевес", color = Color.LightGray, fontSize = 11.sp)
+                        Text(
+                            String.format(Locale.US, "%+.1f%%", turnoverImbalancePercent),
+                            color = imbalanceColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            imbalanceLabel,
+                            color = imbalanceColor,
+                            fontSize = 9.sp
+                        )
                     }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
