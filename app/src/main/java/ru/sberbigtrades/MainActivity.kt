@@ -744,7 +744,7 @@ fun Screen(context: Context) {
                             buyTurnover = 0.0
                             sellTurnover = 0.0
                         }
-                        trades = (listOf(trade) + trades).take(50)
+                        trades = (listOf(trade) + trades).take(20)
                         val fiveMinuteCutoff = System.currentTimeMillis() - 5 * 60 * 1000L
                         recentWindowTrades = (recentWindowTrades + trade).filter { item ->
                             val timestamp = runCatching { Instant.parse(item.time).toEpochMilli() }.getOrDefault(0L)
