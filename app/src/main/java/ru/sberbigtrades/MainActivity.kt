@@ -1066,7 +1066,7 @@ fun Screen(context: Context) {
                     Text(
                         String.format(
                             Locale.US,
-                            "%+.0f ₽",
+                            "%+,.0f ₽",
                             deltaRub
                         ),
                         color = if (deltaRub >= 0) green else red,
@@ -1083,7 +1083,7 @@ fun Screen(context: Context) {
                     Text(
                         String.format(
                             Locale.US,
-                            "%+d шт",
+                            "%+,d шт",
                             cvd
                         ),
                         color = if (cvd >= 0) green else red,
