@@ -1267,11 +1267,6 @@ fun Screen(context: Context) {
                 totalImbalancePercent < -0.05 -> red
                 else -> Color.LightGray
             }
-            val totalImbalanceLabel = when {
-                totalImbalancePercent > 0.05 -> "покупки"
-                totalImbalancePercent < -0.05 -> "продажи"
-                else -> "баланс"
-            }
             Row(
                 Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 0.dp),
                 verticalAlignment = Alignment.Top
@@ -1300,7 +1295,6 @@ fun Screen(context: Context) {
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
-                    Text(totalImbalanceLabel, color = totalImbalanceColor, fontSize = 8.sp)
                 }
                 Column(
                     Modifier.weight(1f),
