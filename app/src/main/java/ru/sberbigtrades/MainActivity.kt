@@ -1301,8 +1301,6 @@ fun Screen(context: Context) {
 
             // Интервалы привязаны к московским часам: 1 минута — с начала текущей минуты,
             // 5 минут — с начала текущего пятиминутного блока (:00, :05, :10 и т.д.).
-            val moscowNow = Instant.ofEpochMilli(turnoverClock).atZone(ZoneId.of("Europe/Moscow"))
-            val currentMinuteStart = moscowNow.withSecond(0).withNano(0)
             val intervalStart = if (selectedTurnoverWindow == 1) {
                 currentMinuteStart
             } else {
@@ -1337,11 +1335,37 @@ fun Screen(context: Context) {
 
             Spacer(Modifier.height(8.dp))
 
+            // Таймер синхронизирован с календарными минутными и пятиминутными
+            // интервалами по московскому времени.
+            val moscowNow = Instant.ofEpochMilli(turnoverClock).atZone(ZoneId.of("Europe/Moscow"))
+            val currentMinuteStart = moscowNow.withSecond(0).withNano(0)
+            val intervalEnd = if (selectedTurnoverWindow == 5) {
+                currentMinuteStart.withMinute((currentMinuteStart.minute / 5) * 5).plusMinutes(5)
+            } else {
+                currentMinuteStart.plusMinutes(1)
+            }
+            val secondsToReset = (
+                (java.time.Duration.between(moscowNow, intervalEnd).toMillis() + 999L) / 1000L
+            ).coerceAtLeast(0L)
+
             Column(
                 Modifier.fillMaxWidth().background(panel).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("ОБОРОТ ЗА ПЕРИОД", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("ОБОРОТ ЗА ПЕРИОД", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "СБРОС ЧЕРЕЗ ${formatCountdown(secondsToReset)}",
+                        color = Color(0xFFFFD166),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
