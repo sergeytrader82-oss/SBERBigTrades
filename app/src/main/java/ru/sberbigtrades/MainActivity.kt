@@ -770,7 +770,14 @@ fun Screen(context: Context) {
                             buyTurnover = 0.0
                             sellTurnover = 0.0
                         }
-                        trades = (listOf(trade) + trades).take(20)
+                        // В ленту попадают только сделки, прошедшие текущий порог.
+                        // Маленькие сделки не должны вытеснять сохранённые крупные.
+                        val currentLargeTradeThreshold = prefs
+                            .getString("threshold", threshold.toString())
+                            ?.toDoubleOrNull() ?: threshold
+                        if (trade.amount >= currentLargeTradeThreshold) {
+                            trades = (listOf(trade) + trades).take(20)
+                        }
                         val fiveMinuteCutoff = System.currentTimeMillis() - 5 * 60 * 1000L
                         recentWindowTrades = (recentWindowTrades + trade).filter { item ->
                             val timestamp = runCatching { Instant.parse(item.time).toEpochMilli() }.getOrDefault(0L)
@@ -1537,7 +1544,10 @@ fun Screen(context: Context) {
                     value = thresholdText,
                     onValueChange = {
                         thresholdText = it
-                        threshold = it.toDoubleOrNull() ?: 1.0
+                        it.toDoubleOrNull()?.let { newThreshold ->
+                            threshold = newThreshold
+                            prefs.edit().putString("threshold", it).apply()
+                        }
                     },
                     label = { Text("Порог, ₽", fontSize = 10.sp) },
                     singleLine = true,
@@ -1740,7 +1750,7 @@ private fun BigTradesScreen(
                 Text(formatLocalTime(latest.time) + " · " + latest.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 11.sp)
             }
         }
-        Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 50", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 20", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B1118)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (visibleTrades.isEmpty()) {
                 item { Text("Крупных сделок пока нет. Новые сделки появятся здесь автоматически.", color = Color.Gray, fontSize = 13.sp) }
