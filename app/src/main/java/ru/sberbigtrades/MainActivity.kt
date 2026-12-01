@@ -1059,7 +1059,7 @@ fun Screen(context: Context) {
 
                 Column {
                     Text(
-                        "Delta (сессия)",
+                        "Delta",
                         color = Color.LightGray
                     )
 
@@ -1076,7 +1076,7 @@ fun Screen(context: Context) {
 
                 Column {
                     Text(
-                        "CVD (накоплено)",
+                        "CVD",
                         color = Color.LightGray
                     )
 
