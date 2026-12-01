@@ -1541,11 +1541,14 @@ fun Screen(context: Context) {
                     },
                     label = { Text("Порог, ₽", fontSize = 10.sp) },
                     singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                    textStyle = LocalTextStyle.current.copy(
+                        fontSize = 12.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .width(132.dp)
-                        .height(54.dp)
+                        .height(58.dp)
                 )
             }
 
