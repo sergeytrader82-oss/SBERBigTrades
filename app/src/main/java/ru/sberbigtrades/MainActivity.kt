@@ -1517,7 +1517,7 @@ fun Screen(context: Context) {
                     ) {
                         Text(
                             formatLocalTime(t.time),
-                            modifier = Modifier.weight(0.23f),
+                            modifier = Modifier.weight(0.38f),
                             color = Color.LightGray,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -1525,7 +1525,7 @@ fun Screen(context: Context) {
                         )
                         Text(
                             amountText,
-                            modifier = Modifier.weight(0.37f),
+                            modifier = Modifier.weight(0.28f),
                             color = directionColor,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
@@ -1535,7 +1535,7 @@ fun Screen(context: Context) {
                         )
                         Text(
                             priceText,
-                            modifier = Modifier.weight(0.22f),
+                            modifier = Modifier.weight(0.16f),
                             color = Color.White,
                             fontWeight = FontWeight.Medium,
                             fontSize = 10.sp,
