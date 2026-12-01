@@ -48,6 +48,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,6 +69,30 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+
+
+private fun officialCompanyLogoUrl(ticker: String): String? {
+    val domain = when (ticker.uppercase(Locale.ROOT)) {
+        "SBER" -> "sberbank.ru"
+        "LKOH" -> "lukoil.ru"
+        "GAZP" -> "gazprom.ru"
+        "YDEX" -> "yandex.ru"
+        "GMKN" -> "nornickel.com"
+        "TATN" -> "tatneft.ru"
+        "NVTK" -> "novatek.ru"
+        "OZON" -> "ozon.ru"
+        "VTBR" -> "vtb.ru"
+        "T" -> "tbank.ru"
+        "X5" -> "x5.ru"
+        "ROSN" -> "rosneft.ru"
+        "PLZL" -> "polyus.com"
+        "SNGS" -> "surgutneftegas.ru"
+        "MOEX" -> "moex.com"
+        else -> null
+    } ?: return null
+
+    return "https://www.google.com/s2/favicons?domain_url=https://$domain&sz=128"
+}
 
 private data class InstrumentOption(
     val id: String,
@@ -1150,10 +1176,10 @@ fun Screen(context: Context) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top
             ) {
+                val selectedInstrument = instrumentOptions.firstOrNull {
+                    it.id == instrument || it.figi == instrument
+                }
                 Box(modifier = Modifier.weight(1.75f)) {
-                    val selectedInstrument = instrumentOptions.firstOrNull {
-                        it.id == instrument || it.figi == instrument
-                    }
                     OutlinedTextField(
                         value = selectedInstrument?.displayName ?: instrument,
                         onValueChange = {},
@@ -1177,6 +1203,37 @@ fun Screen(context: Context) {
                             .matchParentSize()
                             .clickable { instrumentMenuExpanded = true }
                     )
+                }
+
+                val selectedTicker = selectedInstrument?.ticker ?: instrument
+                val logoUrl = officialCompanyLogoUrl(selectedTicker)
+                var logoLoadFailed by remember(logoUrl) {
+                    mutableStateOf(logoUrl == null)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .background(panel, MaterialTheme.shapes.small)
+                        .border(1.dp, Color(0xFF526170), MaterialTheme.shapes.small),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (logoUrl != null && !logoLoadFailed) {
+                        AsyncImage(
+                            model = logoUrl,
+                            contentDescription = "Официальный логотип ${selectedTicker}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(42.dp),
+                            onError = { logoLoadFailed = true }
+                        )
+                    } else {
+                        Text(
+                            selectedTicker.take(5),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 if (instrumentMenuExpanded) {
