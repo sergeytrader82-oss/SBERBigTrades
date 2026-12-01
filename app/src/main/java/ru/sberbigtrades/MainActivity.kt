@@ -829,8 +829,9 @@ fun Screen(context: Context) {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(dark)
-                .padding(16.dp)
+                 .background(dark)
+                .padding(horizontal = 16.dp)
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = 16.dp)
         ) {
 
             if (!authenticated && !running) {
