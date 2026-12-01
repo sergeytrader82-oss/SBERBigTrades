@@ -1473,7 +1473,8 @@ fun Screen(context: Context) {
 
             LazyColumn(
                 state = tradesListState,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 itemsIndexed(
                     items = visibleTrades,
@@ -1502,9 +1503,9 @@ fun Screen(context: Context) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 1.dp)
                             .background(panel)
-                            .padding(8.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1517,19 +1518,19 @@ fun Screen(context: Context) {
                                 t.direction,
                                 color = directionColor,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                fontSize = 13.sp
                             )
 
                             Text(
                                 formatLocalTime(t.time),
                                 color = Color.LightGray,
-                                fontSize = 12.sp
+                                fontSize = 10.sp
                             )
 
                             Text(
                                 t.source.removePrefix("TRADE_SOURCE_"),
                                 color = if (t.source == "TRADE_SOURCE_EXCHANGE") green else Color(0xFFFFD166),
-                                fontSize = 10.sp
+                                fontSize = 9.sp
                             )
                         }
 
@@ -1540,7 +1541,7 @@ fun Screen(context: Context) {
                                     detailsBackground,
                                     androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
                                 )
-                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             horizontalAlignment = androidx.compose.ui.Alignment.End
                         ) {
 
@@ -1551,7 +1552,8 @@ fun Screen(context: Context) {
                                     t.price
                                 ),
                                 color = Color.White,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp
                             )
 
                             Text(
@@ -1560,7 +1562,8 @@ fun Screen(context: Context) {
                                     "%,d акций",
                                     t.qty
                                 ),
-                                color = Color.LightGray
+                                color = Color.LightGray,
+                                fontSize = 10.sp
                             )
 
                             Text(
@@ -1572,9 +1575,9 @@ fun Screen(context: Context) {
                                 color = directionColor,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = when {
-                                    multiplier >= 5 -> 18.sp
-                                    multiplier >= 2 -> 16.sp
-                                    else -> 14.sp
+                                    multiplier >= 5 -> 15.sp
+                                    multiplier >= 2 -> 13.sp
+                                    else -> 12.sp
                                 }
                             )
                         }
