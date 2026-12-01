@@ -1095,7 +1095,7 @@ fun Screen(context: Context) {
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         Text(
                             text = androidx.compose.ui.text.buildAnnotatedString {
