@@ -1212,20 +1212,6 @@ fun Screen(context: Context) {
                     )
                 }
 
-                OutlinedTextField(
-                    value = thresholdText,
-                    onValueChange = {
-                        thresholdText = it
-                        threshold = it.toDoubleOrNull() ?: 1.0
-                    },
-                    label = { Text("Порог, ₽", fontSize = 11.sp) },
-                    singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(0.90f)
-                        .height(58.dp)
-                )
             }
 
             Spacer(Modifier.height(8.dp))
@@ -1480,13 +1466,31 @@ fun Screen(context: Context) {
 
             Spacer(Modifier.height(10.dp))
 
-            Text(
-                "Крупные сделки от ${
-                    String.format(Locale.US, "%.0f", threshold)
-                } ₽",
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Крупные сделки",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = thresholdText,
+                    onValueChange = {
+                        thresholdText = it
+                        threshold = it.toDoubleOrNull() ?: 1.0
+                    },
+                    label = { Text("Порог, ₽", fontSize = 10.sp) },
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .width(132.dp)
+                        .height(54.dp)
+                )
+            }
 
             // Список формируется в порядке от новых сделок к старым.
             // При появлении новой верхней записи автоматически возвращаемся к началу.
