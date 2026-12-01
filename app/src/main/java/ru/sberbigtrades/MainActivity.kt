@@ -590,6 +590,10 @@ fun Screen(context: Context) {
 
     var buyTurnover by remember { mutableDoubleStateOf(0.0) }
     var sellTurnover by remember { mutableDoubleStateOf(0.0) }
+    // Отдельная история всех сделок за последние пять минут для скользящего оборота.
+    var recentWindowTrades by remember { mutableStateOf(listOf<Trade>()) }
+    var selectedTurnoverWindow by remember { mutableIntStateOf(1) }
+    var turnoverClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var currentPrice by remember { mutableDoubleStateOf(0.0) }
 
     var analysisSource by remember {
@@ -598,6 +602,14 @@ fun Screen(context: Context) {
 
     LaunchedEffect(Unit) {
         prefs.edit().putString("analysisSource", analysisSource).apply()
+    }
+
+    // Обновляем часы, чтобы сделки автоматически выпадали из скользящего окна даже без новых тиков.
+    LaunchedEffect(Unit) {
+        while (true) {
+            turnoverClock = System.currentTimeMillis()
+            delay(1000)
+        }
     }
 
     val dark = Color(0xFF10151C)
@@ -646,6 +658,11 @@ fun Screen(context: Context) {
                             sellTurnover = 0.0
                         }
                         trades = (listOf(trade) + trades).take(50)
+                        val fiveMinuteCutoff = System.currentTimeMillis() - 5 * 60 * 1000L
+                        recentWindowTrades = (recentWindowTrades + trade).filter { item ->
+                            val timestamp = runCatching { Instant.parse(item.time).toEpochMilli() }.getOrDefault(0L)
+                            timestamp >= fiveMinuteCutoff
+                        }
                         currentPrice = trade.price
                         if (trade.source == automaticSource) {
                             if (trade.direction == "BUY") buyTurnover += trade.amount
@@ -988,6 +1005,7 @@ fun Screen(context: Context) {
                                 instrument = option.id
                                 prefs.edit().putString("instrument", option.id).apply()
                                 trades = emptyList()
+                                recentWindowTrades = emptyList()
                                 currentPrice = 0.0
                                 cvd = 0L
                                 deltaRub = 0.0
@@ -1105,6 +1123,58 @@ fun Screen(context: Context) {
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                     Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
                     Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            val turnoverWindowStart = turnoverClock - selectedTurnoverWindow * 60_000L
+            val windowBuyTurnover = recentWindowTrades.asSequence()
+                .filter { it.source == analysisSource && it.direction == "BUY" }
+                .filter { runCatching { Instant.parse(it.time).toEpochMilli() }.getOrDefault(0L) >= turnoverWindowStart }
+                .sumOf { it.amount }
+            val windowSellTurnover = recentWindowTrades.asSequence()
+                .filter { it.source == analysisSource && it.direction == "SELL" }
+                .filter { runCatching { Instant.parse(it.time).toEpochMilli() }.getOrDefault(0L) >= turnoverWindowStart }
+                .sumOf { it.amount }
+
+            Spacer(Modifier.height(8.dp))
+
+            Column(
+                Modifier.fillMaxWidth().background(panel).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ОБОРОТ ЗА ПЕРИОД", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(1, 2, 3, 5).forEach { minutes ->
+                        val selected = selectedTurnoverWindow == minutes
+                        TextButton(
+                            onClick = { selectedTurnoverWindow = minutes },
+                            modifier = Modifier.weight(1f).background(
+                                if (selected) Color(0xFF263D35) else Color(0xFF26313D),
+                                androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                "${minutes}м",
+                                color = if (selected) green else Color.LightGray,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Покупки", color = Color.LightGray, fontSize = 12.sp)
+                        Text(String.format(Locale.US, "%,.0f ₽", windowBuyTurnover), color = green, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text("Продажи", color = Color.LightGray, fontSize = 12.sp)
+                        Text(String.format(Locale.US, "%,.0f ₽", windowSellTurnover), color = red, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
