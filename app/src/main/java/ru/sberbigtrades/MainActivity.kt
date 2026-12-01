@@ -1511,7 +1511,7 @@ fun Screen(context: Context) {
                             .fillMaxWidth()
                             .padding(vertical = 1.dp)
                             .background(panel)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
