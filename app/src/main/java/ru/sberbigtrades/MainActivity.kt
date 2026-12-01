@@ -1335,7 +1335,7 @@ fun Screen(context: Context) {
                 else -> Color.LightGray
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
 
             // Таймер синхронизирован с календарными минутными и пятиминутными
             // интервалами по московскому времени.
@@ -1349,8 +1349,8 @@ fun Screen(context: Context) {
             ).coerceAtLeast(0L)
 
             Column(
-                Modifier.fillMaxWidth().background(panel).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.fillMaxWidth().background(panel).padding(horizontal = 12.dp, vertical = 3.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1378,7 +1378,7 @@ fun Screen(context: Context) {
                                 if (selected) Color(0xFF263D35) else Color(0xFF26313D),
                                 androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
                             ),
-                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 "${minutes}м",
