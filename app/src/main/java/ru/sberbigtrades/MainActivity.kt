@@ -1067,57 +1067,66 @@ fun Screen(context: Context) {
                     .padding(horizontal = 10.dp, vertical = 0.dp)
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    // Подбираем размер шрифта по длине строки и доступной ширине,
-                    // чтобы вся информация помещалась без горизонтальной прокрутки.
-                    val fittedFontSize = (maxWidth.value / (scheduleLine.length * 0.58f))
+                    val modeLine = if (analysisSource == "TRADE_SOURCE_DEALER") {
+                        "Автоматический режим · OTC"
+                    } else {
+                        "Автоматический режим · Биржа"
+                    }
+
+                    // Две строки размещены вертикально в Column, а не друг поверх друга.
+                    // Для каждой строки отдельно подбираем размер шрифта по её длине.
+                    val scheduleFontSize = (maxWidth.value / (scheduleLine.length * 0.62f))
+                        .coerceIn(6f, 10f).sp
+                    val modeFontSize = (maxWidth.value / (modeLine.length * 0.62f))
                         .coerceIn(7f, 10f).sp
 
-                    Text(
-                        text = androidx.compose.ui.text.buildAnnotatedString {
-                            pushStyle(
-                                androidx.compose.ui.text.SpanStyle(
-                                    color = Color(0xFF493500),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            append("${scheduleStatus.venueName} · ${scheduleStatus.state}")
-                            pop()
-                            if (scheduleStatus.sessionName.isNotBlank()) {
-                                pushStyle(
-                                    androidx.compose.ui.text.SpanStyle(color = Color(0xFF604900))
-                                )
-                                append(" · ${scheduleStatus.sessionName}")
-                                pop()
-                            }
-                            if (scheduleStatus.countdown.isNotBlank()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = androidx.compose.ui.text.buildAnnotatedString {
                                 pushStyle(
                                     androidx.compose.ui.text.SpanStyle(
-                                        color = Color(0xFF604900),
-                                        fontWeight = FontWeight.Medium
+                                        color = Color(0xFF493500),
+                                        fontWeight = FontWeight.Bold
                                     )
                                 )
-                                append(" · ${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}")
+                                append("${scheduleStatus.venueName} · ${scheduleStatus.state}")
                                 pop()
-                            }
-                        },
-                        fontSize = fittedFontSize,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
-                    Text(
-                        text = if (analysisSource == "TRADE_SOURCE_DEALER") {
-                            "Автоматический режим · OTC"
-                        } else {
-                            "Автоматический режим · Биржа"
-                        },
-                        color = Color(0xFF493500),
-                        fontSize = fittedFontSize,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
+                                if (scheduleStatus.sessionName.isNotBlank()) {
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(color = Color(0xFF604900))
+                                    )
+                                    append(" · ${scheduleStatus.sessionName}")
+                                    pop()
+                                }
+                                if (scheduleStatus.countdown.isNotBlank()) {
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = Color(0xFF604900),
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    )
+                                    append(" · ${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}")
+                                    pop()
+                                }
+                            },
+                            fontSize = scheduleFontSize,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                        Text(
+                            text = modeLine,
+                            color = Color(0xFF493500),
+                            fontSize = modeFontSize,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
                 }
             }
 
