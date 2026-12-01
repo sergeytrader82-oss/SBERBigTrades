@@ -1301,6 +1301,8 @@ fun Screen(context: Context) {
 
             // Интервалы привязаны к московским часам: 1 минута — с начала текущей минуты,
             // 5 минут — с начала текущего пятиминутного блока (:00, :05, :10 и т.д.).
+            val moscowNow = Instant.ofEpochMilli(turnoverClock).atZone(ZoneId.of("Europe/Moscow"))
+            val currentMinuteStart = moscowNow.withSecond(0).withNano(0)
             val intervalStart = if (selectedTurnoverWindow == 1) {
                 currentMinuteStart
             } else {
@@ -1337,8 +1339,6 @@ fun Screen(context: Context) {
 
             // Таймер синхронизирован с календарными минутными и пятиминутными
             // интервалами по московскому времени.
-            val moscowNow = Instant.ofEpochMilli(turnoverClock).atZone(ZoneId.of("Europe/Moscow"))
-            val currentMinuteStart = moscowNow.withSecond(0).withNano(0)
             val intervalEnd = if (selectedTurnoverWindow == 5) {
                 currentMinuteStart.withMinute((currentMinuteStart.minute / 5) * 5).plusMinutes(5)
             } else {
