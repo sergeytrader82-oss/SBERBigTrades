@@ -1053,7 +1053,7 @@ fun Screen(context: Context) {
             Column(
                 Modifier.fillMaxWidth()
                     .background(Color(0xFFFFE08A), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .padding(horizontal = 10.dp, vertical = 0.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(
