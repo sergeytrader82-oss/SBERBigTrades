@@ -1050,45 +1050,60 @@ fun Screen(context: Context) {
                 turnoverClock
             )
 
+            val scheduleLine = buildString {
+                append("${scheduleStatus.venueName} · ${scheduleStatus.state}")
+                if (scheduleStatus.sessionName.isNotBlank()) {
+                    append(" · ${scheduleStatus.sessionName}")
+                }
+                if (scheduleStatus.countdown.isNotBlank()) {
+                    append(" · ${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}")
+                }
+            }
+
             Column(
                 Modifier.fillMaxWidth()
                     .background(Color(0xFFFFE08A), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 0.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(
-                        androidx.compose.foundation.rememberScrollState()
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    // Подбираем размер шрифта по длине строки и доступной ширине,
+                    // чтобы вся информация помещалась без горизонтальной прокрутки.
+                    val fittedFontSize = (maxWidth.value / (scheduleLine.length * 0.58f))
+                        .coerceIn(7f, 10f).sp
+
                     Text(
-                        "${scheduleStatus.venueName} · ${scheduleStatus.state}",
-                        color = Color(0xFF493500),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        text = androidx.compose.ui.text.buildAnnotatedString {
+                            pushStyle(
+                                androidx.compose.ui.text.SpanStyle(
+                                    color = Color(0xFF493500),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            append("${scheduleStatus.venueName} · ${scheduleStatus.state}")
+                            pop()
+                            if (scheduleStatus.sessionName.isNotBlank()) {
+                                pushStyle(
+                                    androidx.compose.ui.text.SpanStyle(color = Color(0xFF604900))
+                                )
+                                append(" · ${scheduleStatus.sessionName}")
+                                pop()
+                            }
+                            if (scheduleStatus.countdown.isNotBlank()) {
+                                pushStyle(
+                                    androidx.compose.ui.text.SpanStyle(
+                                        color = Color(0xFF604900),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                                append(" · ${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}")
+                                pop()
+                            }
+                        },
+                        fontSize = fittedFontSize,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
                     )
-                    if (scheduleStatus.sessionName.isNotBlank()) {
-                        Text(
-                            scheduleStatus.sessionName,
-                            color = Color(0xFF604900),
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    if (scheduleStatus.countdown.isNotBlank()) {
-                        Text(
-                            "${scheduleStatus.countdownLabel}: ${scheduleStatus.countdown}",
-                            color = Color(0xFF604900),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
                 }
             }
 
