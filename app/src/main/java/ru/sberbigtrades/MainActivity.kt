@@ -1,22 +1,46 @@
 package ru.sberbigtrades
 
 import android.os.Bundle
+import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,7 +58,164 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+
+private data class InstrumentOption(
+    val id: String,
+    val figi: String,
+    val ticker: String,
+    val name: String,
+    val kind: String
+) {
+    val displayName: String
+        get() = "$ticker — $name"
+}
+
+private suspend fun loadAvailableInstruments(token: String): List<InstrumentOption> =
+    withContext(Dispatchers.IO) {
+        val httpClient = OkHttpClient.Builder()
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+        // Получаем все категории инструментов, доступные для торговли через API.
+        // INSTRUMENT_STATUS_BASE возвращает базовый список доступных для API бумаг.
+        val endpoints = listOf(
+            "Shares" to "Акция",
+            "Futures" to "Фьючерс",
+            "Bonds" to "Облигация",
+            "Etfs" to "Фонд ETF",
+            "Currencies" to "Валюта"
+        )
+        val found = mutableListOf<InstrumentOption>()
+        var successfulRequests = 0
+
+        endpoints.forEach { (method, kind) ->
+            val body = JSONObject()
+                .put("instrumentStatus", "INSTRUMENT_STATUS_BASE")
+                .toString()
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("https://invest-public-api.tbank.ru/rest/tinkoff.public.invest.api.contract.v1.InstrumentsService/$method")
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "application/json")
+                .post(body)
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("$method: HTTP ${response.code}")
+                }
+                successfulRequests++
+                val json = JSONObject(response.body?.string().orEmpty())
+                val array = json.optJSONArray("instruments") ?: org.json.JSONArray()
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val uid = item.optString("uid").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                    val figi = item.optString("figi").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                    val id = uid.ifBlank { figi }
+                    if (id.isBlank()) continue
+                    found.add(
+                        InstrumentOption(
+                            id = id,
+                            figi = figi,
+                            ticker = item.optString("ticker").ifBlank { item.optString("classCode") },
+                            name = item.optString("name").ifBlank { item.optString("ticker") },
+                            kind = kind
+                        )
+                    )
+                }
+            }
+        }
+
+        if (successfulRequests == 0) throw IOException("Не удалось получить список инструментов")
+        found.distinctBy { it.id }
+            .sortedWith(compareBy<InstrumentOption> { it.kind }.thenBy { it.ticker })
+    }
+
+
 private const val SBER_LOT_SIZE = 10L
+
+@Composable
+private fun KeyRoundIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFFF5C451)
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val strokeWidth = 3.2.dp.toPx()
+        val head = Offset(size.width * 0.32f, size.height * 0.32f)
+        val radius = size.minDimension * 0.20f
+        drawCircle(color, radius, head, style = Stroke(width = strokeWidth))
+        drawLine(
+            color,
+            Offset(head.x + radius * 0.72f, head.y + radius * 0.72f),
+            Offset(size.width * 0.82f, size.height * 0.82f),
+            strokeWidth,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color,
+            Offset(size.width * 0.66f, size.height * 0.66f),
+            Offset(size.width * 0.57f, size.height * 0.76f),
+            strokeWidth,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color,
+            Offset(size.width * 0.76f, size.height * 0.76f),
+            Offset(size.width * 0.67f, size.height * 0.86f),
+            strokeWidth,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun BigTradesIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFF35D07F)
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val w = 2.8.dp.toPx()
+        val left = size.width * 0.16f
+        val bottom = size.height * 0.82f
+        drawLine(color, Offset(left, bottom), Offset(size.width * 0.86f, bottom), w, cap = StrokeCap.Round)
+        drawLine(color, Offset(left, bottom), Offset(left, size.height * 0.16f), w, cap = StrokeCap.Round)
+        val bars = listOf(0.30f to 0.55f, 0.49f to 0.38f, 0.68f to 0.22f)
+        bars.forEach { (x, y) ->
+            drawLine(color, Offset(size.width * x, bottom), Offset(size.width * x, size.height * y), w * 1.8f, cap = StrokeCap.Round)
+        }
+        drawLine(color, Offset(size.width * 0.25f, size.height * 0.48f), Offset(size.width * 0.48f, size.height * 0.34f), w, cap = StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.48f, size.height * 0.34f), Offset(size.width * 0.70f, size.height * 0.18f), w, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun JournalIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFF38BDF8)
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val strokeWidth = 2.6.dp.toPx()
+        val left = size.width * 0.20f
+        val right = size.width * 0.80f
+        val top = size.height * 0.16f
+        val bottom = size.height * 0.84f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(right - left, bottom - top),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+            style = Stroke(width = strokeWidth)
+        )
+        listOf(0.38f, 0.52f, 0.66f).forEach { y ->
+            drawLine(
+                color,
+                Offset(size.width * 0.34f, size.height * y),
+                Offset(size.width * 0.68f, size.height * y),
+                strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
 
 private const val WS_URL =
     "wss://invest-public-api.tbank.ru/ws/tinkoff.public.invest.api.contract.v1.MarketDataStreamService/MarketDataServerSideStream"
@@ -49,8 +230,40 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            Screen(this)
+            var showSplash by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(1200)
+                showSplash = false
+            }
+            if (showSplash) SplashScreen() else Screen(this)
         }
+    }
+}
+
+@Composable
+private fun SplashScreen() {
+    val dark = Color(0xFF101720)
+    val green = Color(0xFF35D07F)
+    Column(
+        modifier = Modifier.fillMaxSize().background(dark).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+            contentDescription = "Логотип BigTrades",
+            modifier = Modifier.size(112.dp)
+        )
+        Spacer(Modifier.height(20.dp))
+        Text("BigTrades", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Профессиональный анализ рыночных сделок", color = Color.LightGray, fontSize = 13.sp)
+        Spacer(Modifier.height(56.dp))
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(0.58f),
+            color = green,
+            trackColor = Color(0xFF293541)
+        )
     }
 }
 
@@ -103,6 +316,9 @@ fun Screen(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    var authenticated by remember { mutableStateOf(prefs.getBoolean("authenticated", false)) }
+    var tokenVisible by remember { mutableStateOf(false) }
+
     var token by remember {
         mutableStateOf(
             prefs.getString("token", "") ?: ""
@@ -115,6 +331,11 @@ fun Screen(context: Context) {
                 ?: "BBG004730N88"
         )
     }
+
+    var instrumentOptions by remember { mutableStateOf(listOf<InstrumentOption>()) }
+    var instrumentsLoading by remember { mutableStateOf(false) }
+    var instrumentMenuExpanded by remember { mutableStateOf(false) }
+    var instrumentsError by remember { mutableStateOf("") }
 
     var thresholdText by remember {
         mutableStateOf(
@@ -134,7 +355,7 @@ fun Screen(context: Context) {
 
     var status by remember {
         mutableStateOf(
-            "Введите API-ключ и нажмите Подключить"
+            "Подключение управляется через окно входа"
         )
     }
 	var debugMessage by remember {
@@ -142,6 +363,8 @@ fun Screen(context: Context) {
 }
 
     var messageLog by remember { mutableStateOf(listOf<String>()) }
+    var showJournal by remember { mutableStateOf(false) }
+    var showBigTrades by remember { mutableStateOf(false) }
 
     var running by remember {
         mutableStateOf(false)
@@ -163,13 +386,96 @@ fun Screen(context: Context) {
     }
 
     var analysisSource by remember {
-        mutableStateOf("TRADE_SOURCE_EXCHANGE")
+        mutableStateOf(
+            prefs.getString("analysisSource", "TRADE_SOURCE_EXCHANGE")
+                ?: "TRADE_SOURCE_EXCHANGE"
+        )
     }
 
     val dark = Color(0xFF10151C)
     val panel = Color(0xFF1B2430)
     val green = Color(0xFF35D07F)
     val red = Color(0xFFFF647C)
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent == null) return
+                intent.getStringExtra(MarketDataService.EXTRA_STATUS)?.let {
+                    status = it
+                    if (it.startsWith("Ошибка") || it.startsWith("Соединение закрыто")) running = false
+                }
+                intent.getStringExtra(MarketDataService.EXTRA_LOG)?.let { rawLog ->
+                    messageLog = (messageLog + rawLog).takeLast(50)
+                    debugMessage = "Получено сообщение: $rawLog"
+                }
+                if (intent.getBooleanExtra(MarketDataService.EXTRA_AUTHENTICATED, false)) {
+                    authenticated = true
+                    running = true
+                }
+                if (intent.hasExtra(MarketDataService.EXTRA_DELTA)) {
+                    deltaRub = intent.getDoubleExtra(MarketDataService.EXTRA_DELTA, deltaRub)
+                    cvd = intent.getLongExtra(MarketDataService.EXTRA_CVD, cvd)
+                }
+                intent.getStringExtra(MarketDataService.EXTRA_TRADE)?.let { raw ->
+                    try {
+                        val obj = JSONObject(raw)
+                        val trade = Trade(
+                            id = obj.optString("id"),
+                            time = obj.optString("time"),
+                            direction = obj.optString("direction"),
+                            price = obj.optDouble("price"),
+                            qty = obj.optLong("qty"),
+                            amount = obj.optDouble("amount"),
+                            source = obj.optString("source")
+                        )
+                        trades = (listOf(trade) + trades).take(50)
+                        if (trade.source == analysisSource) {
+                            if (trade.direction == "BUY") buyTurnover += trade.amount
+                            if (trade.direction == "SELL") sellTurnover += trade.amount
+                        }
+                    } catch (_: Exception) { }
+                }
+            }
+        }
+        val filter = IntentFilter(MarketDataService.ACTION_UPDATE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
+    // Подстраховка перехода на главный экран: если успешный broadcast
+    // от сервиса не дошёл до Activity, читаем сохранённый результат авторизации.
+    LaunchedEffect(running, authenticated) {
+        while (running && !authenticated) {
+            if (prefs.getBoolean("authenticated", false)) {
+                authenticated = true
+                break
+            }
+            delay(300)
+        }
+    }
+
+    LaunchedEffect(authenticated, token) {
+        if (authenticated && token.isNotBlank()) {
+            instrumentsLoading = true
+            instrumentsError = ""
+            try {
+                instrumentOptions = loadAvailableInstruments(token)
+                if (instrumentOptions.isEmpty()) {
+                    instrumentsError = "По этому API-ключу акции и фьючерсы не найдены"
+                }
+            } catch (e: Exception) {
+                instrumentsError = "Не удалось загрузить инструменты: ${e.message ?: "ошибка API"}"
+            } finally {
+                instrumentsLoading = false
+            }
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -186,123 +492,280 @@ fun Screen(context: Context) {
                 .padding(16.dp)
         ) {
 
-            Text(
-                "SBER BIG TRADES",
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
+            if (!authenticated) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                    Image(
+                        painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+                        contentDescription = "Логотип BigTrades",
+                        modifier = Modifier.size(100.dp)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text("BigTrades", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Введите новый API-ключ T-Invest", color = Color.LightGray)
+                    Spacer(Modifier.height(24.dp))
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it },
+                        label = { Text("API-ключ T-Invest") },
+                        singleLine = true,
+                        visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(onClick = { tokenVisible = !tokenVisible }) {
+                        Text(if (tokenVisible) "Скрыть ключ" else "Показать ключ")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            if (token.isBlank()) {
+                                status = "Введите API-ключ T-Invest"
+                            } else if (instrument.isBlank()) {
+                                status = "Не указан инструмент"
+                            } else {
+                                prefs.edit()
+                                    .putString("token", token.trim())
+                                    .putString("instrument", instrument.trim())
+                                    .putString("threshold", thresholdText)
+                                    .putBoolean("authenticated", false)
+                                    .apply()
+                                trades = emptyList()
+                                cvd = 0L
+                                deltaRub = 0.0
+                                buyTurnover = 0.0
+                                sellTurnover = 0.0
+                                running = true
+                                status = "Подключение к T-Invest..."
+                                val serviceIntent = Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_START)
+                                ContextCompat.startForegroundService(context, serviceIntent)
+                            }
+                        },
+                        enabled = !running,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("ВОЙТИ", fontWeight = FontWeight.Bold)
+                    }
+                    Text(status, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
+                    }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 126.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "by.Sergio",
+                            color = Color.LightGray,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            "ver.1.0",
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(panel)
+                        .padding(vertical = 1.dp)
+                ) {
+                    Text(
+                        "BIG TRADES",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 24.sp),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                context.startService(
+                                    Intent(context, MarketDataService::class.java)
+                                        .setAction(MarketDataService.ACTION_STOP)
+                                )
+                                prefs.edit()
+                                    .putBoolean("authenticated", false)
+                                    .remove("token")
+                                    .apply()
+                                token = ""
+                                tokenVisible = false
+                                authenticated = false
+                                running = false
+                                status = "Введите новый API-ключ T-Invest"
+                            }
+                        ) {
+                            KeyRoundIcon()
+                        }
+                        TextButton(onClick = {
+                            running = false
+                            context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_STOP))
+                            (context as? ComponentActivity)?.finishAffinity()
+                        }) {
+                            Text("ВЫХОД", color = red, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
-            Text(
-                "Поток сделок · Delta · CVD",
-                color = Color.LightGray
-            )
-
+                if (showJournal) {
+                    JournalScreen(
+                        status = status,
+                        running = running,
+                        messageLog = messageLog,
+                        panel = panel,
+                        onBack = { showJournal = false },
+                        onCopy = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "Журнал WebSocket BigTrades",
+                                    messageLog.joinToString("\n\n---\n\n")
+                                )
+                            )
+                            Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
+                        },
+                        onClear = {
+                            messageLog = emptyList()
+                            debugMessage = "Журнал очищен"
+                        }
+                    )
+                } else if (showBigTrades) {
+                    BigTradesScreen(
+                        trades = trades,
+                        threshold = threshold,
+                        deltaRub = deltaRub,
+                        cvd = cvd,
+                        buyTurnover = buyTurnover,
+                        sellTurnover = sellTurnover,
+                        analysisSource = analysisSource,
+                        onBack = { showBigTrades = false }
+                    )
+                } else {
             Spacer(Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
-                label = { Text("API-ключ T-Invest") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = instrument,
-                onValueChange = { instrument = it },
-                label = { Text("FIGI / instrumentId") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = thresholdText,
-                onValueChange = {
-                    thresholdText = it
-                    threshold = it.toDoubleOrNull() ?: 1.0
-                },
-                label = { Text("Порог сделки, ₽") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(8.dp))
-
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
             ) {
-
-                Button(
-                    onClick = {
-                        if (token.isBlank()) {
-                            status = "Введите API-ключ T-Invest"
-                        } else if (instrument.isBlank()) {
-                            status = "Введите FIGI инструмента"
-                        } else {
-                            prefs.edit()
-                                .putString("token", token)
-                                .putString("instrument", instrument)
-                                .putString("threshold", thresholdText)
-                                .apply()
-
-                            trades = emptyList()
-                            cvd = 0L
-                            deltaRub = 0.0
-                            buyTurnover = 0.0
-                            sellTurnover = 0.0
-
-                            running = true
-                            status = "Подключение WebSocket..."
-                        }
-                    },
-                    enabled = !running
-                ) {
-                    Text("Подключить")
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        running = false
-                        status = "Остановка соединения..."
+                Box(modifier = Modifier.weight(1.75f)) {
+                    val selectedInstrument = instrumentOptions.firstOrNull {
+                        it.id == instrument || it.figi == instrument
                     }
-                ) {
-                    Text("Остановить")
+                    OutlinedTextField(
+                        value = selectedInstrument?.displayName ?: instrument,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Инструмент", fontSize = 11.sp) },
+                        trailingIcon = {
+                            Text(
+                                if (instrumentMenuExpanded) "▲" else "▼",
+                                color = Color.LightGray,
+                                fontSize = 11.sp
+                            )
+                        },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                    )
+                    // Отдельный прозрачный слой перехватывает касание над всем полем.
+                    // Сам OutlinedTextField больше не отвечает за открытие меню.
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { instrumentMenuExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = instrumentMenuExpanded,
+                        onDismissRequest = { instrumentMenuExpanded = false },
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        when {
+                            instrumentsLoading -> DropdownMenuItem(
+                                text = { Text("Загрузка инструментов…") },
+                                onClick = {},
+                                enabled = false
+                            )
+                            instrumentOptions.isEmpty() -> DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        instrumentsError.ifBlank { "Список инструментов пуст" },
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                onClick = {},
+                                enabled = false
+                            )
+                            else -> instrumentOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(option.displayName, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                option.kind + if (option.figi.isNotBlank()) " · ${option.figi}" else "",
+                                                color = Color.LightGray,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        instrumentMenuExpanded = false
+                                        if (instrument != option.id) {
+                                            instrument = option.id
+                                            prefs.edit().putString("instrument", option.id).apply()
+                                            trades = emptyList()
+                                            cvd = 0L
+                                            deltaRub = 0.0
+                                            buyTurnover = 0.0
+                                            sellTurnover = 0.0
+                                            if (running) {
+                                                status = "Переключение на ${option.ticker}…"
+                                                context.startService(
+                                                    Intent(context, MarketDataService::class.java)
+                                                        .setAction(MarketDataService.ACTION_RESTART)
+                                                )
+                                            } else {
+                                                status = "Выбран инструмент ${option.ticker}"
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
+
+                OutlinedTextField(
+                    value = thresholdText,
+                    onValueChange = {
+                        thresholdText = it
+                        threshold = it.toDoubleOrNull() ?: 1.0
+                    },
+                    label = { Text("Порог, ₽", fontSize = 11.sp) },
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(0.90f)
+                        .height(58.dp)
+                )
             }
 
-            Text(
-                status,
-                color = Color.LightGray,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-			Text("ЖУРНАЛ WebSocket (${messageLog.size})", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold)
-
-Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    OutlinedButton(onClick = {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Журнал WebSocket SBER", messageLog.joinToString("\n\n---\n\n")))
-        Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
-    }) { Text("Копировать журнал") }
-
-    OutlinedButton(onClick = {
-        messageLog = emptyList()
-        debugMessage = "Журнал очищен"
-    }) { Text("Очистить") }
-}
-
-LazyColumn(
-    modifier = Modifier.fillMaxWidth().height(150.dp).background(panel).padding(8.dp)
-) {
-    items(messageLog.reversed()) { entry ->
-        Text(entry.take(600) + if (entry.length > 600) "… (показ сокращён)" else "",
-            color = Color(0xFFFFD166), fontSize = 10.sp)
-        Divider(color = Color.DarkGray, modifier = Modifier.padding(vertical = 4.dp))
-    }
-}
+            Spacer(Modifier.height(8.dp))
 
             Row(
                 Modifier
@@ -368,6 +831,8 @@ LazyColumn(
                 OutlinedButton(
                     onClick = {
                         analysisSource = "TRADE_SOURCE_EXCHANGE"
+                        prefs.edit().putString("analysisSource", analysisSource).apply()
+                        context.startService(Intent(context, MarketDataService::class.java).setAction(MarketDataService.ACTION_RESET_ANALYSIS))
                         deltaRub = 0.0
                         cvd = 0L
                         buyTurnover = 0.0
@@ -378,6 +843,7 @@ LazyColumn(
                 OutlinedButton(
                     onClick = {
                         analysisSource = "TRADE_SOURCE_DEALER"
+                        prefs.edit().putString("analysisSource", analysisSource).apply()
                         deltaRub = 0.0
                         cvd = 0L
                         buyTurnover = 0.0
@@ -409,15 +875,26 @@ LazyColumn(
                 ) { Text("Только биржевые") }
             }
 
-            LazyColumn(
-                Modifier.fillMaxSize()
-            ) {
+            // Список формируется в порядке от новых сделок к старым.
+            // При появлении новой верхней записи автоматически возвращаемся к началу.
+            val visibleTrades = trades
+                .filter { it.amount >= threshold }
+                .filter { tradeFilter == "Все сделки" || it.source == analysisSource }
+                .sortedByDescending { it.time }
+            val tradesListState = rememberLazyListState()
 
+            LaunchedEffect(visibleTrades.firstOrNull()?.id) {
+                if (visibleTrades.isNotEmpty()) {
+                    tradesListState.animateScrollToItem(0)
+                }
+            }
+
+            LazyColumn(
+                state = tradesListState,
+                modifier = Modifier.weight(1f)
+            ) {
                 items(
-                    items = trades
-                        .filter { it.amount >= threshold }
-                        .filter { tradeFilter == "Все сделки" || it.source == analysisSource }
-                        .sortedByDescending { it.time },
+                    items = visibleTrades,
                     key = { it.id }
                 ) { t ->
 
@@ -522,245 +999,236 @@ LazyColumn(
                         }
                     }
                 }
+            
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(panel)
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showBigTrades = true }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BigTradesIcon()
+                    Text(
+                        "КРУПНЫЕ СДЕЛКИ LIVE",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showJournal = true }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    JournalIcon()
+                    Text(
+                        "ЖУРНАЛ WebSocket",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+                }
             }
         }
     }
 
-    DisposableEffect(running, token, instrument) {
-
-        var socket: WebSocket? = null
-
-        if (running && token.isNotBlank() && instrument.isNotBlank()) {
-
-            val seen = LinkedHashSet<String>()
-
-            val request = Request.Builder()
-                .url(WS_URL)
-                .addHeader("Authorization", "Bearer $token")
-                .addHeader("Web-Socket-Protocol", "json")
-                .build()
-
-            val listener = object : WebSocketListener() {
-
-                override fun onOpen(
-                    webSocket: WebSocket,
-                    response: Response
-                ) {
-
-                    val subscribeRequest = JSONObject()
-                        .put(
-                            "subscribeTradesRequest",
-                            JSONObject()
-                                .put(
-                                    "subscriptionAction",
-                                    "SUBSCRIPTION_ACTION_SUBSCRIBE"
-                                )
-                                .put(
-                                    "instruments",
-                                    org.json.JSONArray()
-                                        .put(
-                                            JSONObject()
-                                                .put(
-                                                    "instrumentId",
-                                                    instrument.trim()
-                                                )
-                                        )
-                                )
-                                .put(
-                                    "tradeSource",
-                                    "TRADE_SOURCE_ALL"
-                                )
-                                .put("withOpenInterest", false)
-                        )
-                        .put(
-                            "pingSettings",
-                            JSONObject().put("pingDelayMs", 30000)
-                        )
-
-                    webSocket.send(subscribeRequest.toString())
-
-                    mainHandler.post {
-                        status = "Соединение установлено · подписка отправлена"
-                    }
-                }
-
-                override fun onMessage(
-    webSocket: WebSocket,
-    text: String
+@Composable
+private fun BigTradesScreen(
+    trades: List<Trade>,
+    threshold: Double,
+    deltaRub: Double,
+    cvd: Long,
+    buyTurnover: Double,
+    sellTurnover: Double,
+    analysisSource: String,
+    onBack: () -> Unit
 ) {
-    mainHandler.post {
-        debugMessage = "Получено сообщение: $text"
-        messageLog = (messageLog + text).takeLast(50)
+    val green = Color(0xFF35D07F)
+    val red = Color(0xFFFF647C)
+    val panel = Color(0xFF1B2430)
+    var filter by remember { mutableStateOf("Все сделки") }
+    val visibleTrades = trades.filter { it.amount >= threshold }
+        .filter { filter == "Все сделки" || it.source == analysisSource }
+        .sortedByDescending { it.time }
+    val listState = rememberLazyListState()
+    LaunchedEffect(visibleTrades.firstOrNull()?.id) {
+        if (visibleTrades.isNotEmpty()) listState.animateScrollToItem(0)
     }
-
-    try {
-
-                        val root = JSONObject(text)
-
-                        val tradeObject =
-                            root.optJSONObject("trade")
-                                ?: root.optJSONObject("result")
-                                    ?.optJSONObject("trade")
-
-                        if (tradeObject != null) {
-
-                            val priceObject =
-                                tradeObject.optJSONObject("price")
-                                    ?: JSONObject()
-
-                            val price = priceFromJson(priceObject)
-
-                            val quantityLots =
-                                tradeObject.optLong("quantity", 0L)
-
-                            val quantityShares =
-                                quantityLots * SBER_LOT_SIZE
-
-                            val direction = when (
-                                tradeObject.optString("direction")
-                            ) {
-                                "BUY",
-                                "TRADE_DIRECTION_BUY" -> "BUY"
-
-                                "SELL",
-                                "TRADE_DIRECTION_SELL" -> "SELL"
-
-                                else -> "?"
-                            }
-
-                            val timestamp =
-                                tradeObject.optString("time", "")
-
-                            val source =
-                                tradeObject.optString("tradeSource", "TRADE_SOURCE_UNKNOWN")
-
-                            val id =
-                                "$timestamp-${priceObject}-${quantityLots}-$direction"
-
-                            if (
-                                price > 0 &&
-                                quantityLots > 0 &&
-                                seen.add(id)
-                            ) {
-
-                                if (seen.size > 10000) {
-                                    val oldest = seen.first()
-                                    seen.remove(oldest)
-                                }
-
-                                val amount =
-                                    price * quantityShares
-
-                                val trade = Trade(
-                                    id = id,
-                                    time = timestamp,
-                                    direction = direction,
-                                    price = price,
-                                    qty = quantityShares,
-                                    amount = amount,
-                                    source = source
-                                )
-
-                                mainHandler.post {
-
-                                    trades = (
-                                        listOf(trade) + trades
-                                    ).take(500)
-
-                                    if (source == analysisSource &&
-                                        (direction == "BUY" || direction == "SELL")
-                                    ) {
-                                        deltaRub += trade.signedAmount
-                                        if (direction == "BUY") buyTurnover += trade.amount
-                                        if (direction == "SELL") sellTurnover += trade.amount
-                                        cvd += trade.signedQty
-                                    }
-
-                                    status =
-                                        "LIVE · Получена сделка $direction"
-                                }
-                            }
-                        }
-
-                        val subscription =
-                            root.optJSONObject("subscribeTradesResponse")
-                                ?: root.optJSONObject("result")
-                                    ?.optJSONObject("subscribeTradesResponse")
-
-                        if (subscription != null) {
-
-                            val subscriptions =
-                                subscription.optJSONArray("tradeSubscriptions")
-
-                            val subscriptionStatus =
-                                subscriptions
-                                    ?.optJSONObject(0)
-                                    ?.optString("subscriptionStatus")
-                                    ?: "Статус не указан"
-
-                            mainHandler.post {
-                                status =
-                                    "Статус подписки: $subscriptionStatus"
-                            }
-                        }
-
-                        val error = root.optJSONObject("error")
-
-                        if (error != null) {
-                            mainHandler.post {
-                                status =
-                                    "Ошибка API: ${
-                                        error.optString("message")
-                                    }"
-                            }
-                        }
-
-                    } catch (e: Exception) {
-
-                        mainHandler.post {
-                            status =
-                                "Ошибка обработки данных: ${e.message}"
-                        }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("КРУПНЫЕ СДЕЛКИ · LIVE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            TextButton(onClick = onBack) { Text("НАЗАД", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).background(panel).padding(12.dp)) {
+                Text("DELTA", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%+,.0f ₽", deltaRub), color = if (deltaRub >= 0) green else red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+            Column(Modifier.weight(1f).background(panel).padding(12.dp)) {
+                Text("CVD", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%+,d шт", cvd), color = if (cvd >= 0) green else red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(panel).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("ПОКУПКИ", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%,.0f ₽", buyTurnover), color = green, fontWeight = FontWeight.Bold)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("ПРОДАЖИ", color = Color.LightGray, fontSize = 11.sp)
+                Text(String.format(Locale.US, "%,.0f ₽", sellTurnover), color = red, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("Последняя крупная сделка", color = Color.White, fontWeight = FontWeight.Bold)
+        val latest = visibleTrades.firstOrNull()
+        Column(Modifier.fillMaxWidth().background(panel).padding(12.dp)) {
+            if (latest == null) {
+                Text("Ожидание сделок от " + String.format(Locale.US, "%,.0f", threshold) + " ₽", color = Color.LightGray)
+            } else {
+                Text(latest.direction + " · " + String.format(Locale.US, "%,.0f ₽", latest.amount), color = if (latest.direction == "BUY") green else red, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(String.format(Locale.US, "%.2f ₽", latest.price) + " · " + String.format(Locale.US, "%,d акций", latest.qty), color = Color.White)
+                Text(formatLocalTime(latest.time) + " · " + latest.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 11.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("ЛЕНТА · " + visibleTrades.size + " ИЗ 50", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { filter = "Все сделки" }, enabled = filter != "Все сделки") { Text("ВСЕ") }
+                TextButton(onClick = { filter = "Только биржевые" }, enabled = filter != "Только биржевые") { Text(analysisSource.removePrefix("TRADE_SOURCE_")) }
+            }
+        }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B1118)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (visibleTrades.isEmpty()) {
+                item { Text("Крупных сделок пока нет. Новые сделки появятся здесь автоматически.", color = Color.Gray, fontSize = 13.sp) }
+            }
+            items(visibleTrades, key = { it.id }) { trade ->
+                val isBuy = trade.direction == "BUY"
+                Row(Modifier.fillMaxWidth().background(panel).padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(trade.direction, color = if (isBuy) green else red, fontWeight = FontWeight.Bold)
+                        Text(formatLocalTime(trade.time), color = Color.LightGray, fontSize = 11.sp)
+                        Text(trade.source.removePrefix("TRADE_SOURCE_"), color = Color.LightGray, fontSize = 10.sp)
                     }
-                }
-
-                override fun onClosing(
-                    webSocket: WebSocket,
-                    code: Int,
-                    reason: String
-                ) {
-                    webSocket.close(code, reason)
-                }
-
-                override fun onClosed(
-                    webSocket: WebSocket,
-                    code: Int,
-                    reason: String
-                ) {
-                    mainHandler.post {
-                        status = "Соединение закрыто: $reason"
-                    }
-                }
-
-                override fun onFailure(
-                    webSocket: WebSocket,
-                    t: Throwable,
-                    response: Response?
-                ) {
-
-                    mainHandler.post {
-                        status =
-                            "Ошибка WebSocket: ${t.message ?: "нет соединения"}"
-                        running = false
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(String.format(Locale.US, "%.2f ₽", trade.price), color = Color.White)
+                        Text(String.format(Locale.US, "%,d шт", trade.qty), color = Color.LightGray, fontSize = 12.sp)
+                        Text(String.format(Locale.US, "%,.0f ₽", trade.amount), color = if (isBuy) green else red, fontWeight = FontWeight.Bold)
                     }
                 }
             }
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(bottom = 29.dp)) { Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold) }
+    }
+}
 
-            socket = wsClient.newWebSocket(request, listener)
+@Composable
+private fun JournalScreen(
+    status: String,
+    running: Boolean,
+    messageLog: List<String>,
+    panel: Color,
+    onBack: () -> Unit,
+    onCopy: () -> Unit,
+    onClear: () -> Unit
+) {
+    val green = Color(0xFF35D07F)
+    val red = Color(0xFFFF647C)
+    val isError = status.startsWith("Ошибка") || status.startsWith("Соединение закрыто")
+    val isSubscribed = status.contains("SUBSCRIPTION_STATUS_SUCCESS")
+    val statusLabel = when {
+        isError -> "ОШИБКА СОЕДИНЕНИЯ"
+        isSubscribed && running -> "ПОДПИСКА АКТИВНА"
+        running -> "ПОДКЛЮЧЕНИЕ / ОЖИДАНИЕ ПОДПИСКИ"
+        else -> "НЕ ПОДКЛЮЧЕНО"
+    }
+    val statusColor = if (isError) red else if (isSubscribed && running) green else Color(0xFFFFD166)
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "ЖУРНАЛ WebSocket",
+            color = Color.White,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth().background(panel).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("СТАТУС ПОДПИСКИ", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(statusLabel, color = statusColor, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(status, color = Color.LightGray, fontSize = 12.sp)
         }
 
-        onDispose {
-            socket?.close(1000, "Остановлено пользователем")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onCopy, modifier = Modifier.weight(1f)) {
+                Text("КОПИРОВАТЬ ЖУРНАЛ", fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(0.65f)) {
+                Text("ОЧИСТИТЬ", fontSize = 11.sp)
+            }
+        }
+
+        Text(
+            "СООБЩЕНИЯ СЕРВЕРА · ${messageLog.size}",
+            color = Color(0xFFFFD166),
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(Color(0xFF0B1118))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (messageLog.isEmpty()) {
+                item {
+                    Text(
+                        "Журнал пуст. Сообщения WebSocket появятся здесь после подключения.",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            items(messageLog.indices.toList().reversed()) { index ->
+                Text(
+                    messageLog[index],
+                    color = Color(0xFFFFD166),
+                    fontSize = 11.sp
+                )
+                Divider(color = Color.DarkGray)
+            }
+        }
+
+        Button(
+            onClick = onBack,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 29.dp)
+        ) {
+            Text("НАЗАД В ГЛАВНОЕ МЕНЮ", fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -1,0 +1,222 @@
+package ru.sberbigtrades
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class MarketDataService : Service() {
+    companion object {
+        const val ACTION_START = "ru.sberbigtrades.action.START"
+        const val ACTION_RESTART = "ru.sberbigtrades.action.RESTART"
+        const val ACTION_STOP = "ru.sberbigtrades.action.STOP"
+        const val ACTION_RESET_ANALYSIS = "ru.sberbigtrades.action.RESET_ANALYSIS"
+        const val ACTION_UPDATE = "ru.sberbigtrades.action.UPDATE"
+        const val EXTRA_STATUS = "status"
+        const val EXTRA_AUTHENTICATED = "authenticated"
+        const val EXTRA_DIRECTION = "direction"
+        const val EXTRA_PRICE = "price"
+        const val EXTRA_QTY = "qty"
+        const val EXTRA_AMOUNT = "amount"
+        const val EXTRA_SOURCE = "source"
+        const val EXTRA_TIME = "time"
+        const val EXTRA_LOG = "log"
+        const val EXTRA_DELTA = "delta"
+        const val EXTRA_CVD = "cvd"
+        const val EXTRA_TRADE = "trade"
+        private const val CHANNEL_ID = "market_data_service"
+        private const val NOTIFICATION_ID = 8201
+        private const val WS_URL = "wss://invest-public-api.tbank.ru/ws/tinkoff.public.invest.api.contract.v1.MarketDataStreamService/MarketDataServerSideStream"
+        private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+        private const val LOT_SIZE = 10L
+    }
+
+    private var socket: WebSocket? = null
+    private var delta = 0.0
+    private var cvd = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopStream()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_RESTART -> {
+                stopStream()
+                delta = 0.0
+                cvd = 0L
+                startForeground(NOTIFICATION_ID, buildNotification("Переключение инструмента…"))
+                connect()
+            }
+            ACTION_RESET_ANALYSIS -> {
+                delta = 0.0
+                cvd = 0L
+                publishStatus("Расчёты Delta / CVD сброшены")
+            }
+            ACTION_START, null -> {
+                startForeground(NOTIFICATION_ID, buildNotification("Подключение к T-Invest…"))
+                if (socket == null) connect()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun connect() {
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val token = prefs.getString("token", "").orEmpty()
+        val instrument = prefs.getString("instrument", "BBG004730N88").orEmpty()
+        if (token.isBlank() || instrument.isBlank()) {
+            publishStatus("Не указан API-ключ или инструмент")
+            stopSelf()
+            return
+        }
+        val request = Request.Builder().url(WS_URL)
+            .addHeader("Authorization", "Bearer $token")
+            .addHeader("Web-Socket-Protocol", "json").build()
+        socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                val subscribe = JSONObject()
+                    .put("subscribeTradesRequest", JSONObject()
+                        .put("subscriptionAction", "SUBSCRIPTION_ACTION_SUBSCRIBE")
+                        .put("instruments", org.json.JSONArray().put(JSONObject().put("instrumentId", instrument.trim())))
+                        .put("tradeSource", "TRADE_SOURCE_ALL")
+                        .put("withOpenInterest", false))
+                    .put("pingSettings", JSONObject().put("pingDelayMs", 30000))
+                webSocket.send(subscribe.toString())
+                publishStatus("Соединение установлено · подписка отправлена")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName).putExtra(EXTRA_LOG, text))
+                    val root = JSONObject(text)
+                    val subscription = root.optJSONObject("subscribeTradesResponse")
+                        ?: root.optJSONObject("result")?.optJSONObject("subscribeTradesResponse")
+                    if (subscription != null) {
+                        val status = subscription.optJSONArray("tradeSubscriptions")
+                            ?.optJSONObject(0)?.optString("subscriptionStatus") ?: "Статус не указан"
+                        val success = status == "SUBSCRIPTION_STATUS_SUCCESS"
+                        if (success) getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", true).apply()
+                        publishStatus("Статус подписки: $status", success)
+                    }
+                    val error = root.optJSONObject("error")
+                    if (error != null) publishStatus("Ошибка API: " + error.optString("message"))
+                    val trade = root.optJSONObject("trade") ?: root.optJSONObject("result")?.optJSONObject("trade")
+                    if (trade != null) handleTrade(trade)
+                } catch (e: Exception) {
+                    publishStatus("Ошибка обработки данных: ${e.message}")
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                socket = null
+                publishStatus("Ошибка WebSocket: ${t.message ?: "нет соединения"}")
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                socket = null
+                publishStatus("Соединение закрыто: $reason")
+            }
+        })
+    }
+
+    private fun handleTrade(trade: JSONObject) {
+        val priceObject = trade.optJSONObject("price") ?: JSONObject()
+        val price = priceObject.optDouble("units", 0.0) + priceObject.optDouble("nano", 0.0) / 1_000_000_000.0
+        val lots = trade.optLong("quantity", 0L)
+        val qty = lots * LOT_SIZE
+        val direction = when (trade.optString("direction")) {
+            "BUY", "TRADE_DIRECTION_BUY" -> "BUY"
+            "SELL", "TRADE_DIRECTION_SELL" -> "SELL"
+            else -> "?"
+        }
+        if (price <= 0 || lots <= 0 || (direction != "BUY" && direction != "SELL")) return
+        val source = trade.optString("tradeSource", "TRADE_SOURCE_UNKNOWN")
+        val time = trade.optString("time", "")
+        val amount = price * qty
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val threshold = prefs.getString("threshold", "500000")?.toDoubleOrNull() ?: 500000.0
+        val selectedSource = prefs.getString("analysisSource", "TRADE_SOURCE_EXCHANGE")
+        if (source == selectedSource) {
+            delta += if (direction == "BUY") amount else -amount
+            cvd += if (direction == "BUY") qty else -qty
+        }
+        val data = Intent(ACTION_UPDATE).setPackage(packageName)
+            .putExtra(EXTRA_TRADE, JSONObject()
+                .put("id", "$time-$price-$lots-$direction")
+                .put("time", time).put("direction", direction).put("price", price)
+                .put("qty", qty).put("amount", amount).put("source", source).toString())
+            .putExtra(EXTRA_DELTA, delta).putExtra(EXTRA_CVD, cvd)
+            .putExtra(EXTRA_DIRECTION, direction).putExtra(EXTRA_PRICE, price)
+            .putExtra(EXTRA_QTY, qty).putExtra(EXTRA_AMOUNT, amount)
+            .putExtra(EXTRA_SOURCE, source).putExtra(EXTRA_TIME, time)
+        sendBroadcast(data)
+        updateNotification("LIVE · Последняя сделка $direction")
+    }
+
+    private fun publishStatus(message: String, authenticated: Boolean = false) {
+        sendBroadcast(Intent(ACTION_UPDATE).setPackage(packageName)
+            .putExtra(EXTRA_STATUS, message)
+            .putExtra(EXTRA_AUTHENTICATED, authenticated)
+            .putExtra(EXTRA_DELTA, delta).putExtra(EXTRA_CVD, cvd))
+        updateNotification(message)
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "SBER BigTrades", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Фоновое получение рыночных сделок"
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val openIntent = PendingIntent.getActivity(this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("SBER BigTrades")
+            .setContentText(message)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun stopStream() {
+        socket?.close(1000, "Остановлено пользователем")
+        socket = null
+    }
+
+    override fun onDestroy() {
+        stopStream()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
