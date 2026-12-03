@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +19,14 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal fun automaticAnalysisSource(): String {
+    val day = LocalDate.now(ZoneId.of("Europe/Moscow")).dayOfWeek
+    return if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) "TRADE_SOURCE_DEALER" else "TRADE_SOURCE_EXCHANGE"
+}
 
 class MarketDataService : Service() {
     companion object {
@@ -47,21 +57,30 @@ class MarketDataService : Service() {
     private var socket: WebSocket? = null
     private var delta = 0.0
     private var cvd = 0L
+    private val reconnectHandler = Handler(Looper.getMainLooper())
+    private var reconnectRunnable: Runnable? = null
+    private var reconnectAttempts = 0
+    @Volatile private var stoppedByUser = false
 
     override fun onCreate() {
         super.onCreate()
+        DiagnosticLogger.log(this, "SERVICE", "MarketDataService created")
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DiagnosticLogger.log(this, "SERVICE", "onStartCommand action=" + intent?.action + " startId=" + startId)
         when (intent?.action) {
             ACTION_STOP -> {
+                stoppedByUser = true
                 stopStream()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_RESTART -> {
+                stoppedByUser = false
+                reconnectAttempts = 0
                 stopStream()
                 delta = 0.0
                 cvd = 0L
@@ -74,8 +93,9 @@ class MarketDataService : Service() {
                 publishStatus("Расчёты Delta / CVD сброшены")
             }
             ACTION_START, null -> {
+                stoppedByUser = false
                 startForeground(NOTIFICATION_ID, buildNotification("Подключение к T-Invest…"))
-                if (socket == null) connect()
+                if (socket == null && reconnectRunnable == null) connect()
             }
         }
         return START_STICKY
@@ -83,18 +103,28 @@ class MarketDataService : Service() {
 
     private fun connect() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        val token = prefs.getString("token", "").orEmpty()
+        val rawToken = prefs.getString("token", "").orEmpty()
+        val token = rawToken.filterNot { it.isWhitespace() }
+        DiagnosticLogger.log(this, "AUTH", "Service loading token; present=" + token.isNotBlank())
+        if (token != rawToken) prefs.edit().putString("token", token).apply()
         val instrument = prefs.getString("instrument", "BBG004730N88").orEmpty()
         if (token.isBlank() || instrument.isBlank()) {
             publishStatus("Не указан API-ключ или инструмент")
             stopSelf()
             return
         }
-        val request = Request.Builder().url(WS_URL)
-            .addHeader("Authorization", "Bearer $token")
-            .addHeader("Web-Socket-Protocol", "json").build()
-        socket = client.newWebSocket(request, object : WebSocketListener() {
+        try {
+            val request = Request.Builder().url(WS_URL)
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Web-Socket-Protocol", "json").build()
+            socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (socket !== webSocket) {
+                    webSocket.cancel()
+                    return
+                }
+                reconnectAttempts = 0
+                DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Socket opened; HTTP=" + response.code)
                 val subscribe = JSONObject()
                     .put("subscribeTradesRequest", JSONObject()
                         .put("subscriptionAction", "SUBSCRIPTION_ACTION_SUBSCRIBE")
@@ -116,8 +146,13 @@ class MarketDataService : Service() {
                         val status = subscription.optJSONArray("tradeSubscriptions")
                             ?.optJSONObject(0)?.optString("subscriptionStatus") ?: "Статус не указан"
                         val success = status == "SUBSCRIPTION_STATUS_SUCCESS"
-                        if (success) getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", true).apply()
-                        publishStatus("Статус подписки: $status", success)
+                        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                            .putBoolean("authenticated", success)
+                            .apply()
+                        publishStatus(
+                            if (success) "Статус подписки: $status" else "Ошибка подписки API: $status",
+                            success
+                        )
                     }
                     val error = root.optJSONObject("error")
                     if (error != null) publishStatus("Ошибка API: " + error.optString("message"))
@@ -129,15 +164,52 @@ class MarketDataService : Service() {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Failure; HTTP=" + response?.code, t)
+                if (socket !== webSocket) return
                 socket = null
-                publishStatus("Ошибка WebSocket: ${t.message ?: "нет соединения"}")
+                if (response?.code == 401 || response?.code == 403) {
+                    getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putBoolean("authenticated", false).apply()
+                    publishStatus("Ошибка авторизации API: HTTP ${response.code}")
+                    return
+                }
+                publishStatus("Соединение потеряно: ${t.message ?: "нет соединения"}")
+                scheduleReconnect()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                DiagnosticLogger.log(this@MarketDataService, "WEBSOCKET", "Closed code=" + code + " reason=" + reason)
+                if (socket !== webSocket) return
                 socket = null
+                if (code == 1000 && reason == "Остановлено пользователем") return
                 publishStatus("Соединение закрыто: $reason")
+                scheduleReconnect()
             }
-        })
+            })
+        } catch (e: Exception) {
+            socket = null
+            DiagnosticLogger.log(this, "WEBSOCKET", "Request creation failed: " + e.javaClass.simpleName, e)
+            publishStatus("Не удалось создать запрос WebSocket: ${e.message ?: e.javaClass.simpleName}")
+            scheduleReconnect()
+        }
+    }
+
+    private fun scheduleReconnect() {
+        if (stoppedByUser || reconnectRunnable != null) return
+        reconnectAttempts += 1
+        val exponent = (reconnectAttempts - 1).coerceAtMost(5)
+        val delayMs = minOf(1_000L shl exponent, 30_000L)
+        publishStatus("Повторное подключение через ${delayMs / 1000} сек.")
+        val task = Runnable {
+            reconnectRunnable = null
+            if (!stoppedByUser && socket == null) connect()
+        }
+        reconnectRunnable = task
+        reconnectHandler.postDelayed(task, delayMs)
+    }
+
+    private fun cancelReconnect() {
+        reconnectRunnable?.let(reconnectHandler::removeCallbacks)
+        reconnectRunnable = null
     }
 
     private fun handleTrade(trade: JSONObject) {
@@ -156,14 +228,21 @@ class MarketDataService : Service() {
         val amount = price * qty
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val threshold = prefs.getString("threshold", "500000")?.toDoubleOrNull() ?: 500000.0
-        val selectedSource = prefs.getString("analysisSource", "TRADE_SOURCE_EXCHANGE")
+        val selectedSource = automaticAnalysisSource()
+        val previousSource = prefs.getString("analysisSource", "")
+        if (previousSource != selectedSource) {
+            delta = 0.0
+            cvd = 0L
+            prefs.edit().putString("analysisSource", selectedSource).apply()
+            DiagnosticLogger.log(this, "SERVICE", "Automatic analysis source switched to $selectedSource")
+        }
         if (source == selectedSource) {
             delta += if (direction == "BUY") amount else -amount
             cvd += if (direction == "BUY") qty else -qty
         }
         val data = Intent(ACTION_UPDATE).setPackage(packageName)
             .putExtra(EXTRA_TRADE, JSONObject()
-                .put("id", "$time-$price-$lots-$direction")
+                .put("id", java.util.UUID.randomUUID().toString())
                 .put("time", time).put("direction", direction).put("price", price)
                 .put("qty", qty).put("amount", amount).put("source", source).toString())
             .putExtra(EXTRA_DELTA, delta).putExtra(EXTRA_CVD, cvd)
@@ -209,11 +288,15 @@ class MarketDataService : Service() {
     }
 
     private fun stopStream() {
+        cancelReconnect()
         socket?.close(1000, "Остановлено пользователем")
         socket = null
     }
 
     override fun onDestroy() {
+        stoppedByUser = true
+        cancelReconnect()
+        DiagnosticLogger.log(this, "SERVICE", "MarketDataService destroyed")
         stopStream()
         super.onDestroy()
     }
